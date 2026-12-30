@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Crestfall Dungeon — Game Pixel 2D Trung Cổ</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Main 2D Pixel Canvas -->
+    <canvas id="gameCanvas" width="480" height="270"></canvas>
+
+    <!-- Toast Notifications -->
+    <div id="toastContainer"></div>
+
+    <!-- ==================== TITLE SCREEN ==================== -->
+    <div id="titleScreen" class="overlay-screen">
+      <div class="title-card pixel-panel">
+        <div class="title-badge">BẢN DEMO LOCAL • TỐI ƯU MÁY YẾU • 1–4 NGƯỜI CHƠI</div>
+        <h1 class="game-title">CRESTFALL<br /><span>DUNGEON</span></h1>
+        <p class="game-subtitle">Khám phá thành trì mở • Chiếm 3 Cổ Thạch Ấn Ký • Phản ứng 4 nguyên tố • Săn rương 5 phẩm chất</p>
+
+        <div class="title-name-row">
+          <label for="playerNameInput">Tên anh hùng</label>
+          <input id="playerNameInput" type="text" maxlength="16" placeholder="Hiệp Sĩ" />
+        </div>
+
+        <div class="title-actions">
+          <button id="btnSoloPlay" class="px-btn primary large">⚔ Chơi Đơn (Solo)</button>
+          <div class="coop-row">
+            <button id="btnCreateRoom" class="px-btn gold">👑 Tạo Phòng Co-op (4P)</button>
+            <div class="join-box">
+              <input id="joinCodeInput" type="text" maxlength="4" placeholder="MÃ PHÒNG" />
+              <button id="btnJoinRoom" class="px-btn blue">Vào</button>
+            </div>
+          </div>
+          <div id="netStatusLine" class="net-status">Đang kiểm tra server local...</div>
+          <div id="openRoomsWrap" class="open-rooms-wrap hidden">
+            <div class="open-rooms-head">
+              <span>Phòng Co-op đang mở:</span>
+              <button id="btnRefreshRooms" class="px-link" type="button">Làm mới</button>
+            </div>
+            <div id="openRoomsList" class="open-rooms-list"></div>
+          </div>
+        </div>
+
+        <div class="controls-mini">
+          <span><kbd>WASD</kbd> Di chuyển</span>
+          <span><kbd>Chuột trái</kbd> Đánh</span>
+          <span><kbd>Q</kbd>/<kbd>Chuột phải</kbd> Chiêu 1</span>
+          <span><kbd>Space</kbd> Chiêu 2</span>
+          <span><kbd>E</kbd> Nhặt/Mở rương</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== LOBBY SCREEN ==================== -->
+    <div id="lobbyScreen" class="overlay-screen hidden">
+      <div class="lobby-shell">
+        <header class="lobby-header pixel-panel">
+          <div class="lh-left">
+            <span class="lh-title">⚔ SẢNH CHỜ — CRESTFALL DUNGEON</span>
+            <span id="lobbyModeBadge" class="badge">SOLO</span>
+          </div>
+          <div class="lh-right">
+            <span class="stat-pill">Lv.<b id="lhLevel">1</b></span>
+            <span class="stat-pill gold">🪙 <b id="lhGold">0</b></span>
+            <button id="btnLobbyBack" class="px-btn small">Thoát</button>
+          </div>
+        </header>
+
+        <div class="lobby-grid">
+          <!-- LEFT: Class & Loadout Preset & Skills -->
+          <section class="pixel-panel lobby-col">
+            <h2 class="sec-title">1. Chọn Class &amp; Kiểu Trang Bị</h2>
+            <div class="hero-preview-row">
+              <canvas id="heroPreviewCanvas" width="48" height="48" class="preview-canvas"></canvas>
+              <div class="hero-preview-info">
+                <div id="previewClassName" class="pv-name">Kỵ Sĩ</div>
+                <div id="previewWeaponLabel" class="pv-sub">Vũ khí: Kiếm &amp; Khiên</div>
+                <div id="previewElementBadge" class="el-pill">✦ Vật lý</div>
+                <div id="previewSetBadge" class="el-pill" style="margin-top:3px">👑 Bộ Hoàng Gia (4/4)</div>
+              </div>
+            </div>
+
+            <div id="classGrid" class="class-grid"></div>
+
+            <div class="preset-section">
+              <div class="sub-label">Chọn nhanh bộ trang bị khởi đầu (Lv.1):</div>
+              <div id="presetGrid" class="preset-grid"></div>
+            </div>
+
+            <div class="skills-preview">
+              <div class="sub-label">2 Chiêu thức hiện tại (tự biến đổi theo thuộc tính đồ):</div>
+              <div id="lobbySkillCards" class="lobby-skill-cards"></div>
+            </div>
+          </section>
+
+          <!-- CENTER: Room Squad (4 Slots) & Start -->
+          <section class="pixel-panel lobby-col center-col">
+            <h2 class="sec-title">2. Tổ Đội (Tối đa 4 người)</h2>
+
+            <div id="roomCodeBox" class="room-code-box hidden">
+              <div class="rc-top">
+                <div>
+                  <div class="rc-label">Mã phòng Co-op (gửi bạn bè nhập)</div>
+                  <div id="roomCodeText" class="rc-code">----</div>
+                </div>
+                <div class="rc-btns">
+                  <button id="btnCopyCode" class="px-btn small gold">Copy Mã</button>
+                  <button id="btnCopyInvite" class="px-btn small blue">Copy Link Mời</button>
+                </div>
+              </div>
+              <div id="inviteUrlText" class="rc-url"></div>
+            </div>
+
+            <div id="squadSlots" class="squad-slots"></div>
+
+            <div class="bot-controls">
+              <button id="btnAddBot" class="px-btn small">+ Thêm Bot đồng đội</button>
+              <button id="btnRemoveBot" class="px-btn small">− Bớt Bot</button>
+            </div>
+
+            <div class="difficulty-card">
+              <div class="dc-row">
+                <span>Màn khởi đầu:</span>
+                <b>Màn 1 — Hầm Mộ Đá Cổ</b>
+              </div>
+              <div class="dc-row">
+                <span>Độ khó dự kiến:</span>
+                <b id="lobbyDiffLabel" class="accent-gold">x1.00 (Dễ)</b>
+              </div>
+              <div class="dc-row">
+                <span>Giới hạn trang bị:</span>
+                <b id="lobbyLevelGate">Tối đa Lv.1</b>
+              </div>
+            </div>
+
+            <button id="btnStartDungeon" class="px-btn primary large start-btn">
+              🏰 BẮT ĐẦU SĂN ẤN KÝ
+            </button>
+
+            <div class="rarity-legend">
+              <div class="sub-label">Tỉ lệ rớt &amp; màu rương (rương màu gì → đồ màu đó):</div>
+              <div id="rarityLegendRow" class="rarity-legend-row"></div>
+            </div>
+
+            <div class="chat-box hidden" id="lobbyChatBox">
+              <div id="lobbyChatLog" class="chat-log"></div>
+              <form id="lobbyChatForm" class="chat-form">
+                <input id="lobbyChatInput" type="text" maxlength="100" placeholder="Nhắn tổ đội..." />
+                <button type="submit" class="px-btn small">Gửi</button>
+              </form>
+            </div>
+          </section>
+
+          <!-- RIGHT: Equipment (4 slots), Stats & Inventory -->
+          <section class="pixel-panel lobby-col">
+            <h2 class="sec-title">3. Trang Bị (4 ô) &amp; Kho Đồ</h2>
+
+            <div class="stats-summary">
+              <div class="st-box hp"><span>HP</span><b id="statHp">100</b><small id="statHpBreak">100+0</small></div>
+              <div class="st-box mp"><span>MANA</span><b id="statMp">100</b><small id="statMpBreak">100+0</small></div>
+              <div class="st-box"><span>CÔNG</span><b id="statAtk">14</b></div>
+              <div class="st-box"><span>THỦ</span><b id="statDef">5</b></div>
+              <div class="st-box"><span>TỐC</span><b id="statSpd">84</b></div>
+              <div class="st-box"><span>CM%</span><b id="statCrit">10%</b></div>
+            </div>
+
+            <div class="xp-wrap">
+              <div class="xp-labels">
+                <span>Cấp độ <b id="xpLevelText">Lv.1</b></span>
+                <span id="xpValText">0 / 70 XP</span>
+                <span>Lực chiến: <b id="gearScoreText">0</b></span>
+              </div>
+              <div class="xp-bar"><div id="xpFill" class="xp-fill"></div></div>
+            </div>
+
+            <div class="sub-label">Đang mặc (4 loại trang bị chính):</div>
+            <div id="equippedGrid" class="equipped-grid"></div>
+
+            <div class="inv-header">
+              <div class="sub-label">Kho đồ (<span id="invCount">0</span>/24)</div>
+              <button id="btnResetDemoSave" class="px-link" title="Reset nhân vật về Lv.1">Reset Save</button>
+            </div>
+            <div id="inventoryGrid" class="inventory-grid"></div>
+
+            <div id="itemInspector" class="item-inspector hidden"></div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== IN-GAME HUD ==================== -->
+    <div id="hudOverlay" class="hidden">
+      <!-- Top Left: Hero bars & Allies -->
+      <div class="hud-tl">
+        <div class="hud-hero-card">
+          <div class="hud-class-badge" id="hudClassIcon">⚔</div>
+          <div class="hud-bars">
+            <div class="hud-top-row">
+              <span id="hudPlayerName">Hiệp Sĩ</span>
+              <span class="hud-lvl">Lv.<b id="hudLevel">1</b></span>
+              <span class="hud-gold">🪙<b id="hudGold">0</b></span>
+            </div>
+            <div class="bar-wrap hp">
+              <div id="hudHpFill" class="bar-fill"></div>
+              <span id="hudHpText">100 / 100</span>
+            </div>
+            <div class="bar-wrap mp">
+              <div id="hudMpFill" class="bar-fill"></div>
+              <span id="hudMpText">100 / 100</span>
+            </div>
+            <div class="hud-tags">
+              <span id="hudElementTag" class="mini-tag">✦ Vật lý</span>
+              <span id="hudSetTag" class="mini-tag hidden">👑 Set</span>
+              <span id="hudShieldTag" class="mini-tag shield hidden">🛡 Khiên</span>
+            </div>
+          </div>
+        </div>
+        <div id="hudAllies" class="hud-allies"></div>
+      </div>
+
+      <!-- Top Center: Stage & Boss HP -->
+      <div class="hud-tc">
+        <div class="stage-pill">
+          <span id="hudStageTitle">Màn 1 • Hầm Mộ Đá Cổ</span>
+          <span id="hudDiffBadge" class="diff-pill">x1.0</span>
+          <span id="hudRoomTag" class="room-pill">Ấn ký: 0/3</span>
+        </div>
+        <div id="bossBarWrap" class="boss-bar-wrap hidden">
+          <div class="boss-title-row">
+            <span id="bossName">VUA BỘ XƯƠNG</span>
+            <span id="bossHpText">420 / 420</span>
+          </div>
+          <div class="boss-bar"><div id="bossHpFill" class="boss-fill"></div></div>
+        </div>
+      </div>
+
+      <!-- Top Right: Minimap & Controls -->
+      <div class="hud-tr">
+        <canvas id="minimapCanvas" width="90" height="90" class="minimap"></canvas>
+        <div class="hud-btns">
+          <span id="fpsBadge" class="fps-badge">60 FPS</span>
+          <button id="btnLowFx" class="hud-icon-btn" title="Bật/tắt chế độ siêu nhẹ">⚡</button>
+          <button id="btnMute" class="hud-icon-btn" title="Âm thanh (M)">🔊</button>
+          <button id="btnHudInv" class="hud-icon-btn" title="Kho đồ (Tab)">🎒</button>
+          <button id="btnHudLobby" class="hud-icon-btn" title="Về sảnh chờ">🏠</button>
+        </div>
+      </div>
+
+      <!-- Bottom Center: Active Skills -->
+      <div class="hud-bc">
+        <div class="skill-slot basic">
+          <div class="sk-key">LMB</div>
+          <div class="sk-icon" id="skBasicIcon">⚔</div>
+          <div class="sk-name">Đánh</div>
+        </div>
+        <div class="skill-slot" id="skillSlot1">
+          <div class="sk-key">Q / RMB</div>
+          <div class="sk-icon" id="sk1Icon">✦</div>
+          <div class="sk-name" id="sk1Name">Chiêu 1</div>
+          <div class="sk-mp" id="sk1Mp">18 MP</div>
+          <div class="sk-cd hidden" id="sk1Cd">0</div>
+        </div>
+        <div class="skill-slot" id="skillSlot2">
+          <div class="sk-key">SPACE</div>
+          <div class="sk-icon" id="sk2Icon">🛡</div>
+          <div class="sk-name" id="sk2Name">Chiêu 2</div>
+          <div class="sk-mp" id="sk2Mp">24 MP</div>
+          <div class="sk-cd hidden" id="sk2Cd">0</div>
+        </div>
+      </div>
+
+      <!-- Context Prompt -->
+      <div id="interactPrompt" class="interact-prompt hidden">[E] Tương tác</div>
+    </div>
+
+    <!-- ==================== IN-GAME INVENTORY MODAL ==================== -->
+    <div id="invModal" class="overlay-screen modal-dim hidden">
+      <div class="pixel-panel modal-card wide">
+        <div class="modal-head">
+          <h2>🎒 Kho Đồ &amp; Trang Bị (Lv.<b id="modalLevel">1</b>)</h2>
+          <button id="btnCloseInvModal" class="px-btn small">Đóng (Tab)</button>
+        </div>
+        <div class="modal-inv-body">
+          <div>
+            <div class="sub-label">Đang mặc:</div>
+            <div id="modalEquippedGrid" class="equipped-grid"></div>
+            <div id="modalStatsLine" class="modal-stats-line"></div>
+          </div>
+          <div>
+            <div class="sub-label">Túi đồ (nhặt từ Rương &amp; Boss):</div>
+            <div id="modalInventoryGrid" class="inventory-grid"></div>
+          </div>
+        </div>
+        <div id="modalItemInspector" class="item-inspector hidden"></div>
+      </div>
+    </div>
+
+    <!-- ==================== STAGE CLEAR / GAME OVER MODAL ==================== -->
+    <div id="endModal" class="overlay-screen modal-dim hidden">
+      <div class="pixel-panel modal-card center">
+        <h2 id="endTitle">GỤC NGÃ!</h2>
+        <p id="endSubtitle">Bạn đã bị đánh bại trong hầm ngục.</p>
+        <div id="endStats" class="end-stats"></div>
+        <div class="end-actions">
+          <button id="btnEndNext" class="px-btn primary hidden">Qua màn tiếp theo →</button>
+          <button id="btnEndRetry" class="px-btn gold">Chơi lại từ Màn 1</button>
+          <button id="btnEndLobby" class="px-btn">Về Sảnh Chờ</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts (zero external dependencies) -->
+  <script src="js/data.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/sprites.js"></script>
+  <script src="js/dungeon.js"></script>
+  <script src="js/items.js"></script>
+  <script src="js/skills.js"></script>
+  <script src="js/net.js"></script>
+  <script src="js/game.js"></script>
+</body>
+</html>
