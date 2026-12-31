@@ -1,12 +1,18 @@
 {
   "name": "crestfall-dungeon-pixel",
   "version": "1.0.0",
-  "description": "Game pixel 2D trung cổ Soul Knight-like hỗ trợ Solo & Co-op 4 người chạy local",
+  "description": "Crestfall Dungeon • Solo và Co-op 4 người trên Cloudflare Workers hoặc Node.js",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node test/run-rules.test.js"
   },
   "engines": {
     "node": ">=18.0.0"
+  },
+  "devDependencies": {
+    "wrangler": "4.60.0"
   }
 }

@@ -1,0 +1,6 @@
+.env
+node_modules/
+.wrangler/
+*.zip
+.dev.vars
+dist/

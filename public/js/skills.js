@@ -145,6 +145,7 @@
       global.Sound.play('skill', el);
     }
 
+    player.castFx = { slot: slotNum, angle, color: col, age: 0, x: player.x, y: player.y };
     const setDmgMult = player.stats?.skillDmgMult || 1;
     const isAwakenedSet = Boolean(player.stats?.awakenedSet);
     const atk = Math.round(player.stats.atk * setDmgMult);
@@ -183,6 +184,8 @@
       } else if (player.classId === 'warrior') {
         // Jump slam + elemental ring
         game.nudgePlayer(player, Math.cos(angle) * 20, Math.sin(angle) * 20);
+        player.castFx.x = player.x;
+        player.castFx.y = player.y;
         const radius = el === 'fire' ? 56 : 48;
         game.addRingEffect(player.x, player.y, radius, col, 0.35);
         game.screenShake(3.2);

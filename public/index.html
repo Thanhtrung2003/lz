@@ -19,7 +19,7 @@
       <div class="title-card pixel-panel">
         <div class="title-badge">BẢN DEMO LOCAL • TỐI ƯU MÁY YẾU • 1–4 NGƯỜI CHƠI</div>
         <h1 class="game-title">CRESTFALL<br /><span>DUNGEON</span></h1>
-        <p class="game-subtitle">Khám phá thành trì mở • Chiếm 3 Cổ Thạch Ấn Ký • Phản ứng 4 nguyên tố • Săn rương 5 phẩm chất</p>
+        <p class="game-subtitle">Khám phá thành trì mở • 4 màn • Nhiệm vụ gọi trùm ngẫu nhiên • Phản ứng 4 nguyên tố • Săn rương 5 phẩm chất</p>
 
         <div class="title-name-row">
           <label for="playerNameInput">Tên anh hùng</label>
@@ -31,11 +31,11 @@
           <div class="coop-row">
             <button id="btnCreateRoom" class="px-btn gold">👑 Tạo Phòng Co-op (4P)</button>
             <div class="join-box">
-              <input id="joinCodeInput" type="text" maxlength="4" placeholder="MÃ PHÒNG" />
+              <input id="joinCodeInput" type="text" maxlength="8" placeholder="MÃ PHÒNG" />
               <button id="btnJoinRoom" class="px-btn blue">Vào</button>
             </div>
           </div>
-          <div id="netStatusLine" class="net-status">Đang kiểm tra server local...</div>
+          <div id="netStatusLine" class="net-status">Đang kết nối máy chủ...</div>
           <div id="openRoomsWrap" class="open-rooms-wrap hidden">
             <div class="open-rooms-head">
               <span>Phòng Co-op đang mở:</span>
@@ -124,25 +124,19 @@
 
             <div class="difficulty-card">
               <div class="dc-row">
-                <span>Màn khởi đầu:</span>
-                <b>Màn 1 — Hầm Mộ Đá Cổ</b>
+                <label for="runTier">Độ khó cả ván</label>
+                <select id="runTier"></select>
               </div>
-              <div class="dc-row">
-                <span>Độ khó dự kiến:</span>
-                <b id="lobbyDiffLabel" class="accent-gold">x1.00 (Dễ)</b>
-              </div>
-              <div class="dc-row">
-                <span>Giới hạn trang bị:</span>
-                <b id="lobbyLevelGate">Tối đa Lv.1</b>
-              </div>
+              <div class="dc-row"><span>4 màn • 4 nhiệm vụ</span><b id="lobbyDiffLabel" class="accent-gold"></b></div>
+              <div>Nhặt là mặc được • Không yêu cầu cấp</div>
             </div>
 
             <button id="btnStartDungeon" class="px-btn primary large start-btn">
-              🏰 BẮT ĐẦU SĂN ẤN KÝ
+              🏰 BẮT ĐẦU VÁN
             </button>
 
             <div class="rarity-legend">
-              <div class="sub-label">Tỉ lệ rớt &amp; màu rương (rương màu gì → đồ màu đó):</div>
+              <div class="sub-label">Tỉ lệ mỗi món từ rương và trùm</div>
               <div id="rarityLegendRow" class="rarity-legend-row"></div>
             </div>
 
@@ -227,7 +221,7 @@
         <div class="stage-pill">
           <span id="hudStageTitle">Màn 1 • Hầm Mộ Đá Cổ</span>
           <span id="hudDiffBadge" class="diff-pill">x1.0</span>
-          <span id="hudRoomTag" class="room-pill">Ấn ký: 0/3</span>
+          <span id="hudRoomTag" class="room-pill">Nhiệm vụ</span>
         </div>
         <div id="bossBarWrap" class="boss-bar-wrap hidden">
           <div class="boss-title-row">
@@ -315,6 +309,7 @@
   </div>
 
   <!-- Scripts (zero external dependencies) -->
+  <script src="js/run-rules.js"></script>
   <script src="js/data.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/sprites.js"></script>

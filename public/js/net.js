@@ -30,14 +30,14 @@
       return new Promise((resolve) => {
         try {
           const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-          const ws = new WebSocket(`${proto}//${location.host}`);
+          const ws = new WebSocket(`${proto}//${location.host}/ws`);
           const timer = setTimeout(() => {
             if (!this.connected) {
               this.connecting = false;
               try { ws.close(); } catch (_) {}
               resolve(false);
             }
-          }, 2500);
+          }, 10000);
 
           ws.onopen = () => {
             clearTimeout(timer);
@@ -73,6 +73,8 @@
             this.connected = false;
             this.connecting = false;
             this.ws = null;
+            this.room = null;
+            resolve(false);
             this.emit('status', { connected: false });
           };
 

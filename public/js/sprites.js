@@ -63,162 +63,138 @@
     return { main, dark, trim, glow: el ? el.color : rar.bg };
   }
 
-  // ---------------- Layered Hero Paper-Doll Renderer (18x18) ----------------
-  function drawHeroLayered(classId, visual, frame) {
-    // visual: { armor: {color,dark,trim,style}, helmet: {color,dark,trim,style}, boots: {color,dark}, weapon: {type,element,rarity} }
-    const { c, ctx } = makeCanvas(18, 18);
-    const step = frame === 1 ? 1 : 0;
-
-    const ac = visual.armor || { main: '#64748b', dark: '#334155', trim: '#cbd5e1', style: classId };
-    const hc = visual.helmet || { main: '#94a3b8', dark: '#475569', trim: '#e2e8f0', style: classId };
-    const bc = visual.boots || { main: '#57534e', dark: '#292524', trim: '#a8a29e' };
-
-    const ox = 1;
-    const oy = 1;
-
-    // 1. Billowing two-tone warrior cape/cloak behind armor
-    const sway = frame === 1 ? 1 : 0;
-    ctx.fillStyle = '#090b14';
-    ctx.fillRect(ox + 1 - sway, oy + 7, 14, 8);
-    ctx.fillStyle = ac.dark;
-    ctx.fillRect(ox + 2 - sway, oy + 8, 12, 6);
-    ctx.fillStyle = 'rgba(0,0,0,0.28)';
-    ctx.fillRect(ox + 2 - sway, oy + 12, 12, 2);
-
-    // Ranger quiver / Mage rune orb behind shoulder
-    if (classId === 'ranger') {
-      ctx.fillStyle = '#78350f';
-      ctx.fillRect(ox + 1, oy + 4, 3, 5);
-      ctx.fillStyle = '#fef08a';
-      ctx.fillRect(ox + 1, oy + 3, 1, 2);
-      ctx.fillRect(ox + 3, oy + 3, 1, 2);
-    } else if (classId === 'mage') {
-      ctx.fillStyle = ac.glow || '#38bdf8';
-      ctx.fillRect(ox + 1, oy + 3 - sway, 3, 3);
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(ox + 2, oy + 4 - sway, 1, 1);
+  // Integer scanlines keep edges crisp when a sprite is mirrored or enlarged.
+  function brush(ctx) {
+    function box(color, x, y, w, h) {
+      ctx.fillStyle = color;
+      ctx.fillRect(x, y, w, h);
     }
-
-    // 2. Boots (bottom layer — changes color with equipped Boots!)
-    ctx.fillStyle = '#090b14';
-    ctx.fillRect(ox + 4 - step, oy + 12, 3, 4);
-    ctx.fillRect(ox + 9 + step, oy + 12, 3, 4);
-    ctx.fillStyle = bc.main;
-    ctx.fillRect(ox + 5 - step, oy + 13, 2, 2);
-    ctx.fillRect(ox + 9 + step, oy + 13, 2, 2);
-    ctx.fillStyle = bc.trim || '#fde047';
-    ctx.fillRect(ox + 5 - step, oy + 12, 2, 1);
-    ctx.fillRect(ox + 9 + step, oy + 12, 2, 1);
-
-    // 3. Armor torso & heroic pauldrons (changes color + trim + silhouette with equipped Armor!)
-    ctx.fillStyle = '#090b14';
-    ctx.fillRect(ox + 3, oy + 7, 10, 6);
-    if (ac.style === 'knight' || ac.style === 'warrior') {
-      ctx.fillRect(ox + 1, oy + 6, 3, 5);
-      ctx.fillRect(ox + 12, oy + 6, 3, 5);
-    }
-    ctx.fillStyle = ac.main;
-    ctx.fillRect(ox + 4, oy + 8, 8, 4);
-    // Metallic chestplate specular bevel + belt buckle
-    ctx.fillStyle = 'rgba(255,255,255,0.28)';
-    ctx.fillRect(ox + 4, oy + 8, 8, 1);
-    ctx.fillStyle = ac.dark;
-    ctx.fillRect(ox + 4, oy + 10, 8, 1);
-    ctx.fillStyle = ac.trim;
-    ctx.fillRect(ox + 4, oy + 11, 8, 1);
-    ctx.fillRect(ox + 7, oy + 9, 2, 3);
-
-    // Knight off-hand heraldic kite shield!
-    if (classId === 'knight') {
-      ctx.fillStyle = '#090b14';
-      ctx.fillRect(ox - 1, oy + 8, 5, 6);
-      ctx.fillStyle = ac.main;
-      ctx.fillRect(ox, oy + 9, 3, 4);
-      ctx.fillStyle = '#fde047';
-      ctx.fillRect(ox + 1, oy + 9, 1, 4);
-      ctx.fillRect(ox, oy + 10, 3, 1);
-    }
-
-    // Pauldrons colored by Armor (+ spikes for Warrior!)
-    if (ac.style === 'knight' || ac.style === 'warrior') {
-      ctx.fillStyle = ac.main;
-      ctx.fillRect(ox + 2, oy + 7, 2, 3);
-      ctx.fillRect(ox + 12, oy + 7, 2, 3);
-      ctx.fillStyle = ac.trim;
-      ctx.fillRect(ox + 2, oy + 7, 2, 1);
-      ctx.fillRect(ox + 12, oy + 7, 2, 1);
-      if (classId === 'warrior') {
-        ctx.fillStyle = '#f1f5f9';
-        ctx.fillRect(ox + 1, oy + 6, 1, 2);
-        ctx.fillRect(ox + 14, oy + 6, 1, 2);
+    function poly(color, ...xy) {
+      const ys = xy.filter((_, i) => i % 2);
+      const bottom = Math.max(...ys);
+      for (let y = Math.min(...ys); y < bottom; y++) {
+        const cuts = [];
+        for (let i = 0, j = xy.length - 2; i < xy.length; j = i, i += 2) {
+          const a = xy[i + 1], b = xy[j + 1];
+          if ((a > y) !== (b > y)) cuts.push(Math.round(xy[i] + (y + 0.5 - a) * (xy[j] - xy[i]) / (b - a)));
+        }
+        cuts.sort((a, b) => a - b);
+        for (let i = 0; i < cuts.length; i += 2) box(color, cuts[i], y, cuts[i + 1] - cuts[i], 1);
       }
-    } else if (ac.style === 'mage') {
-      ctx.fillStyle = '#090b14';
-      ctx.fillRect(ox + 3, oy + 12, 10, 3);
-      ctx.fillStyle = ac.main;
-      ctx.fillRect(ox + 4, oy + 12, 8, 2);
-      ctx.fillStyle = ac.trim;
-      ctx.fillRect(ox + 4, oy + 13, 8, 1);
     }
+    function gem(x, y, r, color) {
+      poly('#100d21', x,y-r-2, x+r+2,y, x,y+r+2, x-r-2,y);
+      poly(color, x,y-r, x+r,y, x,y+r, x-r,y);
+      poly('#ffffff99', x,y-r, x,y, x-r,y);
+      poly('#10082a66', x,y+r, x,y, x+r,y);
+      box('#fff', x-1,y-2,2,2);
+    }
+    return { box, poly, gem };
+  }
 
-    // 4. Head & expressive eyes
-    ctx.fillStyle = '#090b14';
-    ctx.fillRect(ox + 4, oy + 2, 8, 6);
-    ctx.fillStyle = classId === 'knight' ? '#1e293b' : '#f1c27d';
-    ctx.fillRect(ox + 5, oy + 4, 6, 3);
-    // Eyes
-    ctx.fillStyle = classId === 'knight' ? '#38bdf8' : classId === 'mage' ? '#c084fc' : '#0f172a';
-    ctx.fillRect(ox + 6, oy + 5, 1, 2);
-    ctx.fillRect(ox + 9, oy + 5, 1, 2);
-
-    // 5. Helmet (changes silhouette & color with equipped Helmet!)
-    const hStyle = hc.style || classId;
-    if (hStyle === 'knight') {
-      // Greathelm + top plume
-      ctx.fillStyle = '#090b14';
-      ctx.fillRect(ox + 3, oy + 1, 10, 4);
-      ctx.fillStyle = hc.main;
-      ctx.fillRect(ox + 4, oy + 2, 8, 3);
-      ctx.fillStyle = 'rgba(255,255,255,0.32)';
-      ctx.fillRect(ox + 4, oy + 2, 8, 1);
-      ctx.fillStyle = hc.trim; // visor ridge + plume
-      ctx.fillRect(ox + 7, oy + 0, 3, 2);
-      ctx.fillRect(ox + 7, oy + 3, 2, 2);
-    } else if (hStyle === 'warrior') {
-      // Horned Viking/Berserker helm
-      ctx.fillStyle = '#090b14';
-      ctx.fillRect(ox + 3, oy + 1, 10, 3);
-      ctx.fillStyle = hc.main;
-      ctx.fillRect(ox + 4, oy + 2, 8, 2);
-      ctx.fillStyle = '#fef08a'; // horns
-      ctx.fillRect(ox + 2, oy + 0, 2, 3);
-      ctx.fillRect(ox + 12, oy + 0, 2, 3);
-      ctx.fillStyle = hc.trim;
-      ctx.fillRect(ox + 6, oy + 2, 4, 1);
-    } else if (hStyle === 'ranger') {
-      // Hood + feather
-      ctx.fillStyle = '#090b14';
-      ctx.fillRect(ox + 3, oy + 1, 10, 4);
-      ctx.fillStyle = hc.main;
-      ctx.fillRect(ox + 4, oy + 2, 8, 3);
-      ctx.fillStyle = hc.dark;
-      ctx.fillRect(ox + 3, oy + 3, 2, 3);
-      ctx.fillStyle = hc.trim; // side feather
-      ctx.fillRect(ox + 12, oy + 0, 2, 3);
-      ctx.fillRect(ox + 13, oy + 1, 1, 2);
+  const ink = '#100f20', ivory = '#fff6ce', gold = '#f4bd53';
+  function drawHeroLayered(classId, visual, frame) {
+    const { c, ctx } = makeCanvas(64, 64);
+    const { box, poly, gem } = brush(ctx);
+    const { armor: a, helmet: h, boots: b } = visual;
+    const hood = h.style === 'ranger', hat = h.style === 'mage';
+    const sway = frame * 4;
+    // Split cape, pleats and embroidered hem
+    poly(ink, 17,27, 47,30, 54,57, 37,54, 22,56, 1+sway,59, 9,44);
+    poly(a.dark, 18,29, 44,32, 50,54, 24,51, 5+sway,56);
+    poly(a.main, 18,33, 11+sway,53, 6+sway,54);
+    poly(a.trim, 6+sway,53, 27,48, 24,51, 5+sway,55);
+    if (classId === 'ranger') {
+      for (const x of [4,9,14]) {
+        poly('#9c5426', x,14, x+2,14, x+16,38, x+14,38);
+        poly(ivory, x,12, x+5,16, x+5,21, x,18);
+      }
+    }
+    for (const side of [-1,1]) {
+      const x = 26 + side * 9, y = 49 + side * frame * 2;
+      box(ink,x,y,13,12);
+      box(ink,x+3,y+6,13,6);
+      box(b.dark,x+2,y+1,9,9);
+      box(b.main,x+2,y+2,7,5);
+      box(b.trim,x+2,y+3,9,2);
+      box(b.main,x+5,y+7,9,3);
+      box('#ffffff77',x+6,y+7,5,1);
+    }
+    ctx.translate(0, frame);
+    poly(ink, 14,29, 49,29, 47,44, 50,53, 15,53, 18,43);
+    poly(a.dark, 17,30, 47,30, 44,44, 47,51, 18,51);
+    poly(a.main, 18,31, 45,31, 41,42, 33,45, 21,41);
+    for (let y = 35; y < 44; y += 4) {
+      poly('#090c243f',20,y, 34,y+4, 44,y, 43,y+3, 34,y+6, 20,y+2);
+      box('#ffffff66',23,y,6,1);
+    }
+    if (a.style === 'ranger' || a.style === 'warrior')
+      poly('#713721',16,33, 21,32, 44,46, 40,49);
+    box('#391e20',19,45,26,5);
+    box(gold,30,45,8,5);
+    box('#7a381d',32,46,4,3);
+    gem(34,37,4,a.glow || a.trim);
+    for (const x of [7,43]) {
+      box(ink,x+1,36,13,13);
+      box(b.dark,x+3,39,9,8);
+      box(b.trim,x+3,42,9,2);
+      poly(ink,x,41, x+1,32, x+8,27, x+15,31, x+16,40);
+      poly(a.dark,x+2,39, x+3,33, x+9,29, x+13,33, x+14,38);
+      poly(a.main,x+2,36, x+4,32, x+9,30, x+13,34);
+      box(a.trim,x+2,37,12,2);
+      box(ivory,x+5,32,4,1);
+      if (a.style === 'warrior') poly(ivory,x,26, x+7,32, x+3,34);
+    }
+    // Recessed face, side guards and brows
+    poly(ink,12,28, 13,15, 21,7, 40,6, 51,15, 52,30, 42,35, 23,34);
+    poly(h.dark,14,28, 16,15, 24,9, 40,8, 49,17, 49,29, 41,33, 24,31);
+    poly(h.main,15,25, 17,15, 25,9, 39,9, 48,16, 27,18);
+    poly('#ffffff55',18,17, 25,10, 33,10, 24,14);
+    poly(ink,21,24, 32,16, 47,21, 46,30, 36,33, 24,29);
+    if (!hat && h.style !== 'knight') {
+      poly('#bb673f',24,22, 45,21, 45,28, 37,32, 26,28);
+      box('#f5ac70',28,23,16,5);
+      box(ink,29,22,4,5); box(ink,40,22,4,5);
+      box(ivory,30,22,2,2); box(ivory,41,22,2,2);
     } else {
-      // Pointed wizard hat with brim & band
-      ctx.fillStyle = '#090b14';
-      ctx.fillRect(ox + 2, oy + 3, 12, 2);
-      ctx.fillRect(ox + 5, oy + 0, 6, 3);
-      ctx.fillStyle = hc.main;
-      ctx.fillRect(ox + 3, oy + 3, 10, 1);
-      ctx.fillRect(ox + 6, oy + 1, 4, 2);
-      ctx.fillRect(ox + 7, oy + 0, 2, 1);
-      ctx.fillStyle = hc.trim; // glowing hat band
-      ctx.fillRect(ox + 5, oy + 2, 6, 1);
+      for (const x of [28,40]) {
+        box(h.trim,x,23,5,3);
+        box('#fff',x+1,23,3,2);
+      }
     }
-
+    if (hat) {
+      poly(ink,5,22, 19,14, 28,3, 47,0, 40,7, 48,15, 59,21, 43,23, 32,20, 17,24);
+      poly(h.main,12,20, 22,14, 29,5, 42,2, 36,7, 47,16, 53,20, 32,17);
+      poly(h.dark,26,14, 36,7, 45,15);
+      box(h.trim,21,14,24,3);
+      gem(35,15,4,h.glow);
+    } else if (hood) {
+      poly(h.main,14,28, 15,15, 27,5, 40,8, 50,21, 35,17, 20,27);
+      poly(h.trim,18,27, 35,14, 49,20, 35,17);
+      poly('#ef6547',18,17, 7,10, 5,1, 14,5);
+      poly(ivory,18,18, 8,5, 15,11);
+      poly(h.dark,22,27, 36,30, 47,27, 43,34, 27,33);
+    } else if (h.style === 'warrior') {
+      for (const side of [-1,1]) {
+        ctx.save();
+        ctx.translate(32,0); ctx.scale(side,1);
+        poly(ink,12,10, 22,11, 28,1, 29,13, 17,21);
+        poly(ivory,15,12, 23,13, 27,6, 26,13, 18,18);
+        poly('#cb9146',16,14, 26,13, 18,18);
+        ctx.restore();
+      }
+      box(h.trim,17,17,32,3);
+      gem(35,18,3,h.glow);
+    } else {
+      poly(ink,26,9, 19,6, 10,10, 14,3, 25,0, 36,3, 37,9);
+      poly(h.trim,28,8, 20,4, 13,7, 18,3, 26,2, 34,5, 35,9);
+      box(h.main,19,18,31,4);
+      box(ivory,20,18,25,1);
+      box(h.main,35,10,4,19);
+      poly(h.main,23,26, 37,29, 48,26, 46,31, 37,34, 25,31);
+      for (let x = 28; x < 46; x += 4) box(ink,x,29,2,3);
+      gem(37,17,3,h.trim);
+    }
     return c;
   }
 
@@ -352,43 +328,321 @@
   ];
 
   // ---------------- Item Icons ----------------
-  const ITEM_MATRICES = {
-    sword: [
-      '.........oo.', '........oWWo', '.......oWWAo', '......oWWAo.',
-      '.....oWWAo..', '.oo.oWWAo...', '.oGoWWAo....', '..oGGAo.....',
-      '..oBGo......', '.oB.oo......', 'oB..........', 'oo..........',
-    ],
-    axe: [
-      '.....oooo...', '....oWWWAo..', '...oWWWWWAo.', '...oWWBBBAo.',
-      '....ooBBo...', '.....oBo....', '....oBo.....', '...oBo......',
-      '..oBo.......', '.oBo........', '.oo.........', '............',
-    ],
-    bow: [
-      '...ooo......', '..oBBo......', '.oB..oS.....', 'oB...oS.....',
-      'oB...oS.....', 'oW...oS.....', 'oB...oS.....', 'oB...oS.....',
-      '.oB..oS.....', '..oBBo......', '...ooo......', '............',
-    ],
-    staff: [
-      '.......ooo..', '......oEEGo.', '......oGEGo.', '.......ooo..',
-      '......oBo...', '.....oBo....', '....oBo.....', '...oBo......',
-      '..oBo.......', '.oBo........', '.oo.........', '............',
-    ],
-    armor: [
-      '.oo..oo..oo.', 'oAAooAAooAAo', 'oAAaAAAAaAAo', '.oAAaAAaAAo.',
-      '..oAAAAAAo..', '..oAABAAAo..', '..oAAAAAAo..', '..oAAAAAAo..',
-      '..oAAooAAo..', '..oAA..AAo..', '..ooo..ooo..', '............',
-    ],
-    helmet: [
-      '...oooooo...', '..oAAAAAAo..', '.oAAaAAAAAo.', '.oAAAAAAAAo.',
-      '.oAEEEEEEAo.', '.oAKEEEKEAo.', '.oA..AA..Ao.', '..o..oo..o..',
-      '..oooooooo..', '............', '............', '............',
-    ],
-    boots: [
-      '..oooo..oooo', '..oAAo..oAAo', '..oAAo..oAAo', '..oAao..oAao',
-      '.oAAAo.oAAAo', 'oAAAAooAAAAo', 'oBBBBooBBBBo', 'oooooooooooo',
-      '............', '............', '............', '............',
-    ],
-  };
+  function equipment(kind, p, held = false) {
+    const { c, ctx } = makeCanvas(64,64);
+    const { box, poly, gem } = brush(ctx);
+    const steel = p.W, shade = p.A, edge = p.G;
+    if (kind === 'armor') {
+      poly(ink,3,25, 6,11, 21,5, 27,12, 37,12, 43,5, 58,11, 61,25, 49,29, 47,43, 52,57, 12,57, 17,43, 15,29);
+      poly(shade,7,23, 9,13, 20,8, 32,19, 44,8, 55,13, 57,23, 45,26, 44,42, 48,54, 16,54, 20,42, 17,26);
+      for (const side of [-1,1]) {
+        ctx.save(); ctx.translate(32,0); ctx.scale(side,1);
+        poly(steel,11,10, 22,14, 24,20, 14,18, 4,22);
+        poly(edge,13,20, 26,22, 25,24, 13,22);
+        for (let y=22; y<40; y+=6) {
+          poly(steel,0,y+5, 12,y, 11,y+5, 0,y+9);
+          box('#ffffff99',8,y+2,3,1);
+        }
+        ctx.restore();
+      }
+      box('#482224',18,43,28,6); gem(32,46,5,edge); gem(32,23,6,p.E);
+    } else if (kind === 'helmet') {
+      poly(ink,6,48, 9,20, 19,9, 36,5, 51,15, 58,32, 53,51, 37,60, 19,53);
+      poly(shade,10,46, 12,21, 21,12, 35,8, 49,17, 54,31, 50,49, 37,56);
+      poly(steel,12,30, 15,20, 23,13, 35,9, 47,17, 52,26);
+      poly(ivory,16,24, 23,14, 32,12, 23,17);
+      box(ink,18,30,36,9); box(p.E,25,33,26,3);
+      box(edge,15,26,39,4); box(edge,36,11,5,31);
+      poly(steel,19,37, 38,42, 53,38, 49,48, 38,55, 22,47);
+      for (let x=26;x<49;x+=5) box(ink,x,42,2,6);
+      gem(38,26,5,p.E);
+    } else if (kind === 'boots') {
+      for (const x of [32,6]) {
+        ctx.save();ctx.translate(x,x===32?3:11);
+        poly(ink,0,48, 1,35, 11,28, 8,3, 30,3, 27,46);
+        poly(shade,3,42, 4,36, 14,29, 11,6, 27,6, 24,42);
+        box(steel,13,9,9,19);box(edge,10,7,18,4);
+        box(p.B,12,20,14,5);gem(18,22,4,edge);
+        poly(steel,4,39, 6,35, 15,30, 21,38);
+        box(ivory,8,35,7,2);box(p.B,3,42,22,3);
+        ctx.restore();
+      }
+    } else if (kind === 'bow') {
+      poly(ink,12,1, 32,7, 48,25, 48,39, 32,57, 12,63, 25,51, 36,32, 25,13);
+      poly(p.B,18,4, 31,10, 45,26, 45,38, 31,54, 18,60, 29,51, 39,32, 29,13);
+      box(ivory,16,5,1,54);box(edge,39,24,7,16);
+      poly(steel,15,3, 32,8, 40,20, 30,13);
+      poly(steel,15,61, 32,56, 40,44, 30,51);
+      box(ivory,6,31,50,2);poly(steel,63,32, 51,26, 53,32, 51,38);
+      gem(42,32,5,p.E);
+    } else {
+      if (!held) { ctx.translate(32,32);ctx.rotate(-Math.PI/4);ctx.scale(1.16,1.16);ctx.translate(-32,-32); }
+      box(ink,1,28,kind==='sword'?20:49,8);
+      box(p.B,3,30,45,4);
+      for (let x=4;x<17;x+=4) box(edge,x,29,2,6);
+      if (kind === 'axe') {
+        poly(ink,30,13, 48,8, 62,16, 55,32, 62,48, 48,56, 30,51, 39,36, 39,28);
+        poly(steel,34,15, 48,11, 59,17, 52,32, 59,47, 48,53, 34,49, 42,36, 42,28);
+        poly(shade,38,17, 54,18, 48,32, 54,46, 38,47, 44,34);
+        box(edge,38,28,18,8);gem(47,32,6,p.E);
+      } else if (kind === 'staff') {
+        poly(edge,30,32, 44,17, 57,16, 42,27, 42,37, 57,48, 44,47);
+        gem(50,32,11,p.E);gem(31,32,4,steel);
+      } else {
+        poly(ink,16,23, 50,23, 64,32, 50,41, 16,41);
+        poly(steel,18,25, 49,25, 61,32, 49,39, 18,39);
+        poly(shade,18,32, 60,32, 48,39, 18,39);
+        box('#fff',20,25,29,2);box(edge,22,31,21,2);
+        poly(ink,12,15, 21,20, 23,32, 21,44, 12,49, 16,32);
+        poly(edge,15,19, 20,23, 21,40, 15,45, 18,32);
+        gem(19,32,5,p.E);
+      }
+    }
+    return c;
+  }
+
+  // Bake directional bevels once per sprite, following material boundaries.
+  function detailSprite(src, id) {
+    const { c, ctx } = makeCanvas(src.width * 4, src.height * 4);
+    const { box, poly, gem } = brush(ctx);
+    const w = src.width;
+    const data = src.getContext('2d').getImageData(0,0,w,src.height).data;
+    const pixels = new Uint32Array(data.buffer);
+    ctx.drawImage(src,0,0,c.width,c.height);
+    for (let i=0; i<pixels.length; i++) {
+      if (!data[i*4+3]) continue;
+      const x = i % w * 4, y = Math.floor(i/w) * 4;
+      if (pixels[i-w] !== pixels[i]) box('#fffadb45',x,y,4,1);
+      if (pixels[i-1] !== pixels[i]) box('#ffffff1c',x,y,1,4);
+      if (pixels[i+w] !== pixels[i]) box('#06041a69',x,y+3,4,1);
+      if (pixels[i+1] !== pixels[i]) box('#09062444',x+3,y,1,4);
+      if ((i*53%31)<4) box('#ffffff22',x+1,y+1,2,1);
+    }
+    const light = ctx.createLinearGradient(0,0,c.width,c.height);
+    light.addColorStop(0,'#fff4b820');
+    light.addColorStop(0.48,'#ffffff00');
+    light.addColorStop(1,'#0a032b70');
+    ctx.globalCompositeOperation = 'source-atop';
+    box(light,0,0,c.width,c.height);
+    ctx.globalCompositeOperation = 'source-over';
+    switch (id) {
+      case 'slime': case 'acid_slime':
+        for (const [x,y] of [[15,26],[29,20],[48,21],[32,40],[10,39]]) {
+          box('#ffffff55',x,y,4,4); box('#fff',x,y,2,1);
+        }
+        if (id === 'acid_slime') gem(32,15,5,'#baff47');
+        break;
+      case 'goblin': case 'goblin_scout':
+        poly('#a3cc43',1,6, 17,12, 14,21);
+        poly('#6e4624',6,11, 14,14, 13,18);
+        poly(ivory,22,22, 26,23, 24,28);
+        poly(ivory,37,23, 41,22, 39,28);
+        box('#402122',19,36,25,5);box(gold,28,36,7,5);
+        if (id==='goblin_scout') poly('#fa5137',19,7, 1,3, 5,9, 1,13);
+        else poly('#deedfa',49,33, 61,16, 54,35);
+        break;
+      case 'skeleton_archer': case 'skeleton_knight':
+        for (const x of [21,33]) box('#ff633e',x,14,3,2);
+        for (let x=24;x<34;x+=3) box('#38415a',x,24,1,3);
+        if (id==='skeleton_archer') {
+          poly('#dc9c52',45,15, 60,30, 58,39, 45,48, 54,34);
+          box(ivory,45,16,1,31);
+          for (let y=30;y<41;y+=4) box(ivory,20,y,16,2);
+        } else gem(9,32,7,gold);
+        break;
+      case 'mushroom':
+        for (let x=7;x<56;x+=5) poly('#ec96ff',x,24,x+3,24,30,32);
+        for (const x of [11,22,39,50]) box('#ffe5f9',x,12+x%5,3,3);
+        break;
+      case 'thorn_vine':
+        for (let x=15;x<39;x+=6) poly(ivory,x,16,x+5,16,x+3,23);
+        poly('#dd4250',5,31, 0,24, 11,28);poly('#dd4250',42,29, 55,25, 47,34);
+        break;
+      case 'orc_axe':
+        box('#bc7131',54,13,4,34);
+        poly('#cfdeed',45,8, 61,11, 63,21, 44,23, 49,16);
+        box(gold,53,12,6,7);
+        poly(ivory,15,22,13,12,20,21);poly(ivory,37,22,42,12,42,22);
+        break;
+      case 'orc_shaman':
+        gem(54,13,7,'#72ff96');
+        for (let x=17;x<40;x+=5) poly(ivory,x,23,x+4,23,x+2,29);
+        break;
+      case 'fire_imp': case 'ice_wisp':
+        for (let x=4;x<=52;x+=12) {
+          const y = 8 + x%9;
+          poly(id==='fire_imp'?'#ff8326':'#a1f6ff',x,y+5,x+4,y-6,x+7,y+7);
+        }
+        gem(28,id==='fire_imp'?32:19,6,id==='fire_imp'?gold:'#54cdff');
+        break;
+      case 'stone_golem':
+        gem(32,25,8,'#51e2ff');
+        for (const x of [5,43]) poly('#162440',x,19,x+10,24,x+6,27,x+11,34,x+2,27,x+6,24);
+        break;
+      case 'dark_mage':
+        gem(28,14,5,'#ef52dd');
+        for (let x=16;x<44;x+=8) gem(x,42,3,gold);
+        break;
+      case 'skeleton_king':
+        poly('#c58a25',39,30, 34,4, 56,17, 76,0, 96,17, 117,4, 112,30);
+        poly(gold,42,26, 38,9, 56,21, 76,4, 96,21, 113,9, 109,26);
+        poly(ink,70,66,76,57,82,66);
+        poly('#8291aa',49,39,73,47,71,52,53,47);
+        poly('#8291aa',103,39,79,47,81,52,99,47);
+        for (const x of [16,96]) {
+          poly('#7f331d',x,90,x+5,65,x+21,59,x+37,71,x+39,90);
+          poly(gold,x+2,86,x+8,67,x+20,62,x+35,73,x+37,86);
+          poly(ivory,x+7,73,x+19,64,x+30,71,x+18,69);
+          gem(x+20,80,6,'#ec3c38');
+        }
+        poly('#e0f4ff',137,83,137,17,144,2,151,17,151,83);
+        poly('#687993',144,9,150,18,150,83,144,83);
+        box(gold,129,80,30,5);
+        for (const x of [49,76,102]) gem(x,18,7,'#ff3654');
+        for (let x=62;x<93;x+=6) box(ink,x,68,2,9);
+        gem(76,93,10,'#27cfff');
+        break;
+      case 'elder_treant':
+        for (const x of [22,122]) {
+          poly('#6c3516',x,40,x-21,17,x-19,2,x-9,17,x+2,22,x+10,1,x+13,38);
+          poly('#b45e20',x,35,x-13,14,x+4,27);
+        }
+        for (let i=0;i<20;i++) {
+          const x=11+i*37%136, y=15+i*13%39;
+          poly('#146132',x-10,y,x+4,y-12,x+12,y+3,x,y+12);
+        }
+        for (let i=0;i<30;i++) {
+          const x=26+i*37%103, y=7+i*17%41;
+          poly(i%2?'#20883b':'#78d43b',x,y,x+12,y+4,x+6,y+12,x-4,y+9);
+          box('#c8fc71',x,y+2,6,2);
+        }
+        for (const x of [12,23,45,105,131,140]) poly('#bd7438',x,81,x+7,96,x,121,x+2,98);
+        poly('#5d301a',44,61,80,74,116,61,105,72,80,84,53,72);
+        poly('#162a19',53,94,80,107,107,94,90,118,70,118);
+        for (let x=61;x<101;x+=8) poly('#93d34f',x,102,x+7,102,x+4,111);
+        for (const x of [40,96]) poly('#713615',x,126,x+19,132,x+34,159,x+16,151,x+7,160,x-13,157);
+        break;
+      case 'magma_warden':
+        for (const side of [-1,1]) {
+          ctx.save();ctx.translate(80,0);ctx.scale(side,1);
+          poly('#1d1623',14,30,33,10,47,0,42,29,26,43);
+          poly('#884038',26,28,43,5,38,25);
+          poly('#391a21',30,66,50,28,74,16,72,46,80,69,62,92);
+          poly('#b4311d',36,63,53,33,70,24,66,48,75,67,61,85);
+          poly('#ff9323',39,64,58,42,52,59,74,68,59,68,61,83);
+          poly('#fff496',48,61,55,51,53,61,64,65);
+          poly('#f5581e',3,52,28,42,20,53,10,56);
+          ctx.restore();
+        }
+        for (const x of [33,101]) poly('#ff8226',x,66,x+22,84,x+10,88,x+19,115,x+4,85,x+12,82);
+        gem(80,83,14,'#ffac19');
+        break;
+      case 'dark_overlord':
+        for (const side of [-1,1]) {
+          ctx.save();ctx.translate(80,0);ctx.scale(side,1);
+          poly('#26143b',18,81,58,50,74,147,54,138,42,154,26,132);
+          poly('#7224a0',28,85,54,69,68,139,48,121,41,143);
+          poly('#cb80f7',42,106,54,75,64,130,53,97);
+          poly('#140e25',26,51,55,28,78,9,74,65,42,82);
+          poly('#8435be',32,52,54,34,75,17,68,62,42,77);
+          poly('#edafff',34,54,71,24,60,41);
+          gem(55,53,9,'#ef386d');
+          poly('#bf71ef',3,58,27,42,24,51,10,58);
+          ctx.restore();
+        }
+        for (const x of [53,80,106]) gem(x,15,7,'#ff2856');
+        for (let i=-3;i<=3;i++) gem(80+i*11,100-Math.abs(i)*5,4,gold);
+        gem(80,90,12,'#57dfff');
+        break;
+      case 'barrel': case 'crate':
+        for (let x=8;x<41;x+=8) box('#3b140666',x,9,1,30);
+        for (const x of [8,37]) for (const y of [11,34]) box('#e2d8bb',x,y,2,2);
+        break;
+      case 'chest':
+        for (const x of [11,48]) for (const y of [30,45]) box(ivory,x,y,3,3);
+        gem(31,36,5,gold);
+        break;
+    }
+    return c;
+  }
+
+  function masonry(biome, type, variant=0) {
+    const { c, ctx } = makeCanvas(64,64);
+    const { box, poly, gem } = brush(ctx);
+    const floor = type === 'floor', wall = type === 'front';
+    const stone = floor ? (variant%2 ? biome.floorB : biome.floorA) : wall ? biome.wallFront : biome.wallTop;
+    box(floor ? biome.floorCrack : '#100f1c',0,0,64,64);
+    let seed = variant + 29;
+    const rand = n => Math.floor(((seed = seed * 16807 % 2147483647) / 2147483647) * n);
+    const height = wall ? 18 : 32;
+    for (let y=wall?10:0;y<64;y+=height) {
+      const shift = (Math.floor(y/height)+variant)%2 ? 16 : 0;
+      for (let x=-shift;x<64;x+=32) {
+        box(stone,x+1,y+1,30,height-2);
+        box(stone,x+2,y,28,height);
+        box('#ffffff14',x+3,y+1,26,wall?2:1);
+        box('#ffffff0d',x+1,y+3,1,height-6);
+        box('#09061c33',x+2,y+height-3,28,3);
+        box('#09061c22',x+28,y+2,3,height-4);
+        for (let i=0;i<16;i++) box(i%2?'#00001915':'#fffaca0e',x+3+rand(24),y+3+rand(height-6),1+rand(5),1+rand(2));
+      }
+    }
+    if (wall) {
+      box(biome.wallTrim,0,0,64,9);box('#ffffff3d',0,0,64,2);
+      box('#05051950',0,8,64,6);box('#05051966',0,58,64,6);
+      for (const x of [4,56]) box('#0c091f66',x,3,4,4);
+    }
+    if (floor && variant%3===0) poly(biome.floorCrack,13,0,22,12,18,15,29,29,15,15,19,12,10,0);
+    if ((wall && variant) || (floor && variant===4)) {
+      const accent = { forest:'#6eb74a', lava:'#ff732b', abyss:'#b78cff' }[biome.id] || '#8299ab';
+      ctx.globalAlpha = wall ? 0.85 : 0.45;
+      if (biome.id==='forest') {
+        for (const x of [8,15,43,49]) {
+          box('#284832',x,8,2,32);
+          for (let y=10;y<40;y+=7) poly(accent,x,y,x+rand(13)-6,y+4,x+1,y+8);
+        }
+      } else if (biome.id==='lava') {
+        poly(accent,7,10,25,22,16,30,39,55,12,30,20,23);
+        box('#ffdb63',18,22,4,2);
+      } else if (biome.id==='abyss') {
+        gem(32,32,10,accent);gem(18,32,4,accent);gem(46,32,4,accent);
+      } else {
+        for (let i=0;i<9;i++) {
+          const x=rand(49), y=15+rand(41);
+          poly(accent,x,y,x+7,y-3,x+9,y+1,x+3,y+2);
+        }
+      }
+    }
+    return c;
+  }
+
+  function campfire(frame) {
+    const { c, ctx } = makeCanvas(80,80);
+    const { box, poly } = brush(ctx);
+    const phase = frame * Math.PI / 4;
+    for (let i=0;i<12;i++) {
+      const x=33+Math.round(31*Math.cos(i*Math.PI/6));
+      const y=50+Math.round(13*Math.sin(i*Math.PI/6));
+      poly(ink,x,y+9,x+2,y,x+13,y-1,x+16,y+7,x+11,y+13,x+3,y+13);
+      box('#54546a',x+2,y+3,12,6);
+      box('#b49c88',x+3,y+1,9,4);
+      box('#ffcb84',x+5,y+1,6,1);
+    }
+    for (const side of [-1,1]) {
+      ctx.save();ctx.translate(40,51);ctx.rotate(side*0.33);
+      box('#391624',-27,-6,54,12);box('#9b4020',-25,-4,50,6);
+      box('#ff8b3a',-22,-4,40,2);box('#ffc16e',18,-3,6,6);ctx.restore();
+    }
+    for (let i=-2;i<=2;i++) {
+      const x=40+i*9, y=9+Math.abs(i)*10+Math.round(6*Math.sin(phase+i*2));
+      const tip=x+Math.round(6*Math.cos(phase+i));
+      poly('#ff5b15',x-10,44,tip,y,x+3,y+12,x+11,41,x+5,52,x-5,52);
+      poly('#ffce30',x-7,48,x,y+12,x+7,48,x,53);
+      poly(ivory,x-4,51,x,38,x+4,51);
+      box('#ffdd64',tip+4,y-3,2,2);
+    }
+    return c;
+  }
 
   class SpriteBank {
     constructor() {
@@ -404,18 +658,20 @@
     }
 
     init() {
+      this.fireFrames = Array.from({ length: 8 }, (_, i) => campfire(i));
       for (const eid of Object.keys(ENEMY_PALETTES)) {
         const mat = ENEMY_MATRICES[eid];
         const { c, ctx } = makeCanvas(16, 16);
         drawMatrix(ctx, mat, ENEMY_PALETTES[eid]);
-        this.enemies[eid] = { right: c, left: flipCanvas(c) };
+        const right = detailSprite(c, eid);
+        this.enemies[eid] = { right, left: flipCanvas(right) };
       }
 
       // 4 completely distinct 40x40 Boss sprites!
-      this.bosses.skeleton_king = this.makeSkeletonKing();
-      this.bosses.elder_treant = this.makeElderTreant();
-      this.bosses.magma_warden = this.makeMagmaWarden();
-      this.bosses.dark_overlord = this.makeDarkOverlord();
+      this.bosses.skeleton_king = detailSprite(this.makeSkeletonKing(), 'skeleton_king');
+      this.bosses.elder_treant = detailSprite(this.makeElderTreant(), 'elder_treant');
+      this.bosses.magma_warden = detailSprite(this.makeMagmaWarden(), 'magma_warden');
+      this.bosses.dark_overlord = detailSprite(this.makeDarkOverlord(), 'dark_overlord');
 
       for (const rid of Object.keys(RARITIES)) {
         const r = RARITIES[rid];
@@ -430,18 +686,18 @@
         drawMatrix(closed.ctx, CHEST_CLOSED, pal);
         const open = makeCanvas(16, 16);
         drawMatrix(open.ctx, CHEST_OPEN, pal);
-        this.chests[rid] = { closed: closed.c, open: open.c };
+        this.chests[rid] = { closed: detailSprite(closed.c, 'chest'), open: detailSprite(open.c, 'chest') };
       }
 
       const bPal = { o: '#140c06', B: '#92400e', w: '#b45309', D: '#57280a', I: '#64748b' };
       const barrel = makeCanvas(12, 12);
       drawMatrix(barrel.ctx, BARREL_MAT, bPal);
-      this.props.barrel = barrel.c;
+      this.props.barrel = detailSprite(barrel.c, 'barrel');
 
       const cPal = { o: '#140c06', B: '#a16207', w: '#ca8a04', D: '#713f12' };
       const crate = makeCanvas(12, 12);
       drawMatrix(crate.ctx, CRATE_MAT, cPal);
-      this.props.crate = crate.c;
+      this.props.crate = detailSprite(crate.c, 'crate');
 
       this.glows.warm = makeGlowCanvas(72, 'rgba(255,190,90,0.38)', 'rgba(255,120,30,0.12)');
       this.glows.green = makeGlowCanvas(72, 'rgba(74,222,128,0.35)', 'rgba(22,163,74,0.11)');
@@ -471,7 +727,7 @@
     }
 
     getHeroSprite(classId, visual, frame = 0, facingLeft = false) {
-      const sig = `${classId}|${frame}|${facingLeft ? 'L' : 'R'}|${visual.armor.main}${visual.armor.style}${visual.armor.trim}|${visual.helmet.main}${visual.helmet.style}${visual.helmet.trim}|${visual.boots.main}`;
+      const sig = [classId, frame, facingLeft ? 'L' : 'R', JSON.stringify(visual)].join('|');
       if (this.heroCache[sig]) return this.heroCache[sig];
       const right = drawHeroLayered(classId, visual, frame);
       const left = flipCanvas(right);
@@ -594,7 +850,6 @@
       const kind = item.slot === 'weapon' ? (item.weaponType || 'sword') : item.slot;
       const el = ELEMENTS[item.element || 'none'] || ELEMENTS.none;
       const rar = RARITIES[item.rarity] || RARITIES.common;
-      const { c, ctx } = makeCanvas(12, 12);
       const pal = {
         o: '#0b1120',
         W: item.element && item.element !== 'none' ? el.color : '#e2e8f0',
@@ -607,15 +862,14 @@
         pal.A = '#64748b';
         pal.W = '#cbd5e1';
       }
-      drawMatrix(ctx, ITEM_MATRICES[kind] || ITEM_MATRICES.sword, pal);
-      return c;
+      return equipment(kind, pal);
     }
 
     getItemIconDataUrl(item) {
       const kind = item.slot === 'weapon' ? (item.weaponType || 'sword') : item.slot;
       const key = `${kind}_${item.rarity}_${item.element || 'none'}`;
       if (this.icons[key]) return this.icons[key];
-      const url = this.buildItemCanvas(item).toDataURL();
+      const url = this.getItemCanvas(item).toDataURL();
       this.icons[key] = url;
       return url;
     }
@@ -636,7 +890,6 @@
       if (this._weaponHold[key]) return this._weaponHold[key];
       const el = ELEMENTS[element || 'none'] || ELEMENTS.none;
       const rar = RARITIES[rarity] || RARITIES.common;
-      const { c, ctx } = makeCanvas(12, 12);
       const pal = {
         o: '#0b1120',
         W: element && element !== 'none' ? el.color : (rarity === 'common' ? '#e2e8f0' : rar.bg),
@@ -646,68 +899,19 @@
         S: '#f8fafc',
         E: element && element !== 'none' ? el.color : '#38bdf8',
       };
-      drawMatrix(ctx, ITEM_MATRICES[weaponType] || ITEM_MATRICES.sword, pal);
+      const c = equipment(weaponType, pal, true);
       this._weaponHold[key] = c;
       return c;
     }
 
     getBiomeTiles(biome) {
       if (this.tiles[biome.id]) return this.tiles[biome.id];
-      const set = { floors: [], wallTop: null, wallFront: null, wallFrontMoss: null };
-
-      for (let v = 0; v < 8; v++) {
-        const { c, ctx } = makeCanvas(16, 16);
-        ctx.fillStyle = v % 2 === 0 ? biome.floorA : biome.floorB;
-        ctx.fillRect(0, 0, 16, 16);
-        ctx.fillStyle = biome.floorCrack;
-        ctx.fillRect(0, 15, 16, 1); ctx.fillRect(15, 0, 1, 16);
-        if (v % 3 === 0) {
-          ctx.fillRect(0, 7, 16, 1); ctx.fillRect(7, 0, 1, 7); ctx.fillRect(11, 8, 1, 7);
-        } else {
-          ctx.fillRect(0, 8, 16, 1); ctx.fillRect(4, 0, 1, 8); ctx.fillRect(12, 8, 1, 8);
-        }
-        ctx.fillStyle = 'rgba(255,255,255,0.065)';
-        ctx.fillRect(1, 1, 13, 1); ctx.fillRect(1, 1, 1, 6);
-        if (v === 2) {
-          ctx.fillStyle = biome.floorCrack;
-          ctx.fillRect(3, 5, 4, 1); ctx.fillRect(6, 6, 2, 1); ctx.fillRect(10, 11, 3, 1);
-        } else if (v === 4) {
-          ctx.fillStyle = biome.id === 'forest' ? '#22c55e88' : biome.id === 'lava' ? '#ff6b3588' : biome.id === 'abyss' ? '#c084fc66' : '#94a3b855';
-          ctx.fillRect(3, 11, 2, 2); ctx.fillRect(5, 12, 1, 1); ctx.fillRect(11, 3, 2, 1);
-        } else if (v === 6) {
-          ctx.fillStyle = 'rgba(255,255,255,0.08)';
-          ctx.fillRect(3, 3, 2, 2); ctx.fillRect(9, 10, 3, 1);
-        } else if (v === 7) {
-          ctx.fillStyle = biome.rugTrim + '30';
-          ctx.fillRect(6, 4, 4, 1); ctx.fillRect(6, 11, 4, 1);
-        }
-        set.floors.push(c);
-      }
-
-      const wt = makeCanvas(16, 16);
-      wt.ctx.fillStyle = biome.wallTop;
-      wt.ctx.fillRect(0, 0, 16, 16);
-      wt.ctx.fillStyle = 'rgba(255,255,255,0.04)';
-      wt.ctx.fillRect(1, 1, 6, 6); wt.ctx.fillRect(9, 9, 6, 6);
-      set.wallTop = wt.c;
-
-      const makeWallFront = (withAccent) => {
-        const wf = makeCanvas(16, 16);
-        wf.ctx.fillStyle = biome.wallFront; wf.ctx.fillRect(0, 0, 16, 16);
-        wf.ctx.fillStyle = biome.wallTrim; wf.ctx.fillRect(0, 0, 16, 3);
-        wf.ctx.fillStyle = 'rgba(255,255,255,0.14)'; wf.ctx.fillRect(0, 0, 16, 1);
-        wf.ctx.fillStyle = biome.wallTop;
-        wf.ctx.fillRect(0, 3, 16, 1); wf.ctx.fillRect(0, 9, 16, 1);
-        wf.ctx.fillRect(7, 4, 1, 5); wf.ctx.fillRect(3, 10, 1, 5); wf.ctx.fillRect(11, 10, 1, 5);
-        wf.ctx.fillStyle = 'rgba(0,0,0,0.34)'; wf.ctx.fillRect(0, 14, 16, 2);
-        if (withAccent) {
-          wf.ctx.fillStyle = biome.id === 'forest' ? '#22c55e99' : biome.id === 'lava' ? '#ff6b35aa' : biome.id === 'abyss' ? '#c084fc88' : '#64748b88';
-          wf.ctx.fillRect(2, 3, 3, 4); wf.ctx.fillRect(12, 8, 2, 5);
-        }
-        return wf.c;
+      const set = {
+        floors: Array.from({ length: 8 }, (_, i) => masonry(biome, 'floor', i)),
+        wallTop: masonry(biome, 'top'),
+        wallFront: masonry(biome, 'front'),
+        wallFrontMoss: masonry(biome, 'front', 1),
       };
-      set.wallFront = makeWallFront(false);
-      set.wallFrontMoss = makeWallFront(true);
       this.tiles[biome.id] = set;
       return set;
     }

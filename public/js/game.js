@@ -7,11 +7,118 @@
     TILE_SIZE, VIEW_W, VIEW_H, MAX_PLAYERS, xpForLevel,
   } = window.GameData;
 
+  const Rules = window.RunRules;
+  function escapeText(value) {
+    return String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+  }
   const Sound = window.Sound;
   const Sprites = window.Sprites;
   const DungeonGen = window.DungeonGen;
   const Items = window.Items;
   const SkillSystem = window.SkillSystem;
+
+  // Draw on the ground beneath the caster. Area attacks stay at their impact point.
+  function drawCast(ctx, pl, sp, lowFx) {
+    const fx = pl.castFx;
+    const t = fx.age / 0.45;
+    const reach = 1 - (1 - t) ** 3;
+    const second = fx.slot === 2;
+    const tau = Math.PI * 2;
+    ctx.save();
+    ctx.translate(fx.x, fx.y);
+    ctx.globalAlpha = 1 - t * t;
+    ctx.fillStyle = ctx.strokeStyle = fx.color;
+    ctx.lineWidth = 1;
+    const arc = (radius, start, length) => {
+      ctx.beginPath();
+      ctx.arc(0, 0, radius, start, start + length);
+      ctx.stroke();
+    };
+    if (!lowFx) {
+      const glow = ctx.createRadialGradient(0, 0, 1, 0, 0, 32);
+      glow.addColorStop(0, fx.color);
+      glow.addColorStop(1, 'transparent');
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha *= 0.55;
+      ctx.fillStyle = glow;
+      ctx.fillRect(-32, -32, 64, 64);
+      ctx.restore();
+    }
+    ctx.rotate(fx.angle);
+    if (pl.classId === 'mage') {
+      if (!second) ctx.translate(15, 0);
+      const r = second ? 14 + 45 * reach : 7 + 7 * reach;
+      arc(r, 0, tau);
+      ctx.rotate(t * 1.6);
+      for (let i = 0; i < 6; i++) {
+        ctx.rotate(tau / 6);
+        ctx.beginPath();
+        ctx.moveTo(r, 0);
+        ctx.lineTo(-r / 2, r * Math.sqrt(3) / 2);
+        ctx.stroke();
+        ctx.fillRect(r - 2, -2, 4, 4);
+      }
+    } else if (pl.classId === 'ranger') {
+      if (second && sp && !lowFx) {
+        ctx.save();
+        ctx.rotate(-fx.angle);
+        ctx.globalAlpha *= 0.38;
+        for (let i = 0; i < 3; i++) {
+          const f = i / 3;
+          ctx.drawImage(sp, Math.round((pl.x - fx.x) * f) - 9, Math.round((pl.y - fx.y) * f) - 11, 18, 18);
+        }
+        ctx.restore();
+      }
+      for (let i = -2; i <= 2; i++) {
+        ctx.save();
+        if (second) ctx.translate(0, i * 4);
+        else ctx.rotate(i * 0.22);
+        ctx.fillRect(8 + reach * 30, -1, 14 - Math.abs(i) * 3, 2);
+        ctx.restore();
+      }
+    } else if (pl.classId === 'knight') {
+      if (second) {
+        ctx.rotate(-fx.angle);
+        ctx.translate(0, -8 * reach);
+        ctx.beginPath();
+        ctx.moveTo(-13, -12);
+        ctx.lineTo(13, -12);
+        ctx.lineTo(11, 5);
+        ctx.lineTo(0, 14);
+        ctx.lineTo(-11, 5);
+        ctx.closePath();
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.fillRect(-2, -9, 4, 13);
+        ctx.fillRect(-6, -6, 12, 4);
+      } else {
+        ctx.lineWidth = 3;
+        arc(18 + 21 * reach, -1.2, 2.4);
+        ctx.strokeStyle = '#fffbe8';
+        ctx.lineWidth = 1;
+        arc(20 + 21 * reach, -0.9, 1.8);
+      }
+    } else if (second) {
+      ctx.rotate(t * tau);
+      for (let i = 0; i < 3; i++) {
+        ctx.rotate(tau / 3);
+        ctx.lineWidth = 3;
+        arc(18 + reach * 12, 0, 1.6);
+      }
+    } else {
+      for (let i = 0; i < 10; i++) {
+        ctx.rotate(tau / 10);
+        ctx.beginPath();
+        ctx.moveTo(9, 0);
+        ctx.lineTo(16 + 9 * reach, 3);
+        ctx.lineTo(18 + (22 + i % 3 * 4) * reach, -2);
+        ctx.stroke();
+        ctx.fillRect(14 + 30 * reach, -3, 4, 4);
+      }
+    }
+    ctx.restore();
+  }
   const Net = window.Net;
 
   const $ = (id) => document.getElementById(id);
@@ -26,7 +133,7 @@
     previewCtx: $('heroPreviewCanvas').getContext('2d'),
 
     net: Net,
-    mode: 'title', // title | lobby | playing
+    mode: 'title', // title | lobby | playing | ended
     isSolo: true,
     lowFx: false,
     showInvModal: false,
@@ -39,7 +146,8 @@
     localBots: [],
     stage: 1,
     seed: Math.floor(Math.random() * 1e9),
-    difficulty: { factor: 1, avgLevel: 1, avgGear: 36, playerCount: 1 },
+    selectedTier: 'normal',
+    difficulty: { tier: 'normal', factor: 1, avgLevel: 1, avgGear: 36, playerCount: 1 },
 
     // World state
     dungeon: null,
@@ -75,7 +183,7 @@
     shakeTime: 0,
     shakeMag: 0,
     time: 0,
-    lastFrame: 0,
+    lastFrame: null,
     fpsFrames: 0,
     fpsTimer: 0,
     fps: 60,
@@ -92,8 +200,19 @@
     mouseWorldY: 0,
     mouseDown: false,
 
+    configureResolution() {
+      const scale = this.lowFx ? 2 : 4;
+      this.canvas.width = VIEW_W * scale;
+      this.canvas.height = VIEW_H * scale;
+      this.ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      this.ctx.imageSmoothingEnabled = false;
+    },
+
     init() {
       this.ctx.imageSmoothingEnabled = false;
+      this.configureResolution();
+      this.previewCtx.canvas.width = this.previewCtx.canvas.height = 192;
+      this.previewCtx.scale(4, 4);
       this.minimapCtx.imageSmoothingEnabled = false;
       this.previewCtx.imageSmoothingEnabled = false;
 
@@ -115,23 +234,17 @@
       this.bindNet();
       this.renderRarityLegend();
 
-      Net.connect().then((ok) => {
-        if (ok) {
-          this.fetchServerInfo();
+      // Private lobbies only need a live socket once someone creates or joins a room.
+      this.fetchServerInfo().then(async () => {
+        const code = (new URLSearchParams(location.search).get('room') || '').trim().toUpperCase();
+        if (/^([A-Z0-9]{4}|[A-Z0-9]{8})$/.test(code) && this.mode === 'title') {
+          $('joinCodeInput').value = code;
+          $('btnJoinRoom').click();
+        } else if (!this.serverInfo?.inviteOnly && this.serverInfo && await Net.connect()) {
           Net.send({ type: 'list_rooms' });
-          const params = new URLSearchParams(location.search);
-          const urlRoom = (params.get('room') || '').trim().toUpperCase();
-          if (urlRoom && urlRoom.length >= 3) {
-            $('joinCodeInput').value = urlRoom;
-            this.toast(`Đang tự động vào phòng ${urlRoom}...`, 'gold');
-            setTimeout(() => $('btnJoinRoom').click(), 180);
-          }
-        } else {
-          $('netStatusLine').textContent = '🟡 Chế độ Offline — vẫn chơi Đơn (Solo) + Bot mượt mà';
         }
       });
 
-      this.lastFrame = performance.now();
       requestAnimationFrame((t) => this.loop(t));
     },
 
@@ -140,18 +253,38 @@
         const info = await fetch('/api/info').then((r) => r.json());
         if (info && info.ok) {
           this.serverInfo = info;
-          const lan = info.lanUrls && info.lanUrls[0] ? info.lanUrls[0] : location.origin;
-          $('netStatusLine').textContent = `🟢 Server Online — Link LAN mời bạn: ${lan}`;
+          $('netStatusLine').textContent = info.inviteOnly
+            ? '🟢 Online • Mời bạn bè bằng mã hoặc liên kết riêng'
+            : '🟢 Online • ' + this.inviteOrigin();
+          if (Net.room && this.mode === 'lobby') {
+            $('inviteUrlText').textContent = 'Link mời: ' + this.getInviteUrl(Net.room.code);
+          }
           if (Array.isArray(info.openRooms)) this.renderOpenRooms(info.openRooms);
         }
       } catch (_) {
-        $('netStatusLine').textContent = '🟢 Server local đã sẵn sàng (tối đa 4 người)';
+        $('netStatusLine').textContent = '🟡 Chưa kết nối máy chủ • Vẫn có thể chơi đơn';
       }
     },
 
+    inviteOrigin() {
+      if (this.serverInfo?.publicUrl) return this.serverInfo.publicUrl;
+      const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+      return (local && this.serverInfo?.lanUrls?.[0]) || location.origin;
+    },
+
     getInviteUrl(code) {
-      const base = this.serverInfo?.lanUrls?.[0] || location.origin;
-      return `${base}/?room=${code}`;
+      const url = new URL('/', this.inviteOrigin());
+      url.searchParams.set('room', code);
+      return url.href;
+    },
+
+    async copyInvite(value) {
+      try {
+        await navigator.clipboard.writeText(value);
+        this.toast('Đã sao chép! Gửi cho bạn bè để vào phòng.', 'gold');
+      } catch {
+        window.prompt('Sao chép để mời bạn bè', value);
+      }
     },
 
     renderOpenRooms(list) {
@@ -167,7 +300,7 @@
       for (const r of list) {
         const row = document.createElement('div');
         row.className = 'open-room-row';
-        row.innerHTML = `<span><b>${r.code}</b> • Chủ phòng: ${r.hostName} (${r.count}/${r.maxPlayers})</span>`;
+        row.innerHTML = `<span><b>${r.code}</b> • Chủ phòng: ${escapeText(r.hostName)} (${r.count}/${r.maxPlayers})</span>`;
         const btn = document.createElement('button');
         btn.className = 'px-btn small blue';
         btn.textContent = 'Vào ngay';
@@ -229,31 +362,11 @@
       return base;
     },
 
-    getDifficultySummary() {
-      if (Net.inRoom()) {
-        const count = Math.max(1, Net.room.players.length + Net.room.bots.length);
-        let totalLvl = 0;
-        let totalGear = 0;
-        for (const p of Net.room.players) {
-          totalLvl += p.level || 1;
-          totalGear += p.gearScore || 10;
-        }
-        const avgL = totalLvl / Math.max(1, Net.room.players.length);
-        const avgG = totalGear / Math.max(1, Net.room.players.length);
-        const factor = Number((1 + (this.stage - 1) * 0.35 + (avgL - 1) * 0.14 + Math.max(0, avgG - 16) * 0.014 + (count - 1) * 0.24).toFixed(2));
-        return { factor, avgLevel: Number(avgL.toFixed(1)), avgGear: Math.round(avgG), playerCount: count };
-      }
-      const st = Items.computePlayerStats(this.profile.classId, this.profile.level, this.profile.equipped);
-      const count = 1 + this.localBots.length;
-      const factor = Number((1 + (this.stage - 1) * 0.35 + (this.profile.level - 1) * 0.14 + Math.max(0, st.gearScore - 16) * 0.014 + (count - 1) * 0.24).toFixed(2));
-      return { factor, avgLevel: this.profile.level, avgGear: st.gearScore, playerCount: count };
-    },
-
-    diffLabelText(factor) {
-      if (factor < 1.35) return `x${factor.toFixed(2)} (Dễ)`;
-      if (factor < 1.85) return `x${factor.toFixed(2)} (Trung bình)`;
-      if (factor < 2.6) return `x${factor.toFixed(2)} (Khó)`;
-      return `x${factor.toFixed(2)} (Ác Mộng)`;
+    getDifficultySummary(stage = this.stage) {
+      if (Net.inRoom()) return Rules.difficulty(Net.room.tier || 'normal', stage, Net.room.players, Net.room.bots.length);
+      const stats = Items.computePlayerStats(this.profile.classId, this.profile.level, this.profile.equipped);
+      return Rules.difficulty(this.selectedTier, stage,
+        [{ level: this.profile.level, gearScore: stats.gearScore }], this.localBots.length);
     },
 
     pushProfileToNet() {
@@ -293,6 +406,16 @@
 
     // ---------------- UI Binding ----------------
     bindUI() {
+      const picker = $('runTier');
+      for (const [id, tier] of Object.entries(Rules.tiers)) picker.add(new Option(tier.name, id));
+      picker.addEventListener('change', () => {
+        if (this.mode !== 'lobby' || !Net.isHost()) return;
+        if (Net.inRoom()) Net.send({ type: 'set_tier', tier: picker.value });
+        else {
+          this.selectedTier = picker.value;
+          this.renderLobby();
+        }
+      });
       const syncName = () => {
         const val = $('playerNameInput').value.trim().slice(0, 16) || 'Hiệp Sĩ';
         this.profile.name = val;
@@ -313,7 +436,7 @@
         syncName();
         const ok = await Net.connect();
         if (!ok) {
-          this.toast('Không kết nối được server local! Hãy chạy node server.js', 'warn');
+          this.toast('Không kết nối được máy chủ. Hãy thử lại!', 'warn');
           Sound.play('error');
           return;
         }
@@ -331,13 +454,13 @@
         Sound.unlock();
         syncName();
         const code = $('joinCodeInput').value.trim().toUpperCase();
-        if (code.length < 3) {
-          this.toast('Hãy nhập mã phòng (4 ký tự)', 'warn');
+        if (![4, 8].includes(code.length)) {
+          this.toast('Hãy nhập mã phòng gồm 4 hoặc 8 ký tự', 'warn');
           return;
         }
         const ok = await Net.connect();
         if (!ok) {
-          this.toast('Không kết nối được server local!', 'warn');
+          this.toast('Không kết nối được máy chủ. Hãy thử lại!', 'warn');
           return;
         }
         const st = Items.computePlayerStats(this.profile.classId, this.profile.level, this.profile.equipped);
@@ -359,15 +482,11 @@
 
       $('btnCopyCode').addEventListener('click', () => {
         if (!Net.room) return;
-        navigator.clipboard?.writeText(Net.room.code).catch(() => {});
-        this.toast(`Đã copy mã phòng: ${Net.room.code}`, 'gold');
+        this.copyInvite(Net.room.code);
       });
 
       $('btnCopyInvite').addEventListener('click', () => {
-        if (!Net.room) return;
-        const url = this.getInviteUrl(Net.room.code);
-        navigator.clipboard?.writeText(url).catch(() => {});
-        this.toast('Đã copy link mời! Gửi cho bạn cùng mạng LAN.', 'gold');
+        if (Net.room) this.copyInvite(this.getInviteUrl(Net.room.code));
       });
 
       $('btnRefreshRooms').addEventListener('click', () => {
@@ -444,6 +563,7 @@
 
       $('btnLowFx').addEventListener('click', () => {
         this.lowFx = !this.lowFx;
+        this.configureResolution();
         $('btnLowFx').classList.toggle('active', this.lowFx);
         this.toast(this.lowFx ? 'Chế độ Siêu Nhẹ: BẬT' : 'Chế độ Siêu Nhẹ: TẮT');
       });
@@ -459,6 +579,7 @@
       });
 
       $('btnEndNext').addEventListener('click', () => {
+        if (this.stage >= Rules.stages || !this.bossDefeated) return;
         if (Net.inRoom()) {
           if (Net.isHost()) Net.send({ type: 'next_stage' });
         } else {
@@ -603,9 +724,11 @@
               this.applySealReward(s, false);
             }
           }
+        } else if (event === 'hunt_progress' && fromId === Net.room.hostId) {
+          this.stageKills = data.count;
         } else if (event === 'boss_awake' && !Net.isHost()) {
           this.bossAwakened = true;
-          this.toast('⚔ Tất cả Ấn Ký đã sáng! TRÙM đã thức tỉnh!', 'warn');
+          this.toast('⚔ Hoàn thành nhiệm vụ! Trùm đã thức tỉnh!', 'warn');
         } else if (event === 'break_prop') {
           const b = this.breakables.find((x) => x.id === data.id);
           if (b && !b.broken) {
@@ -634,7 +757,7 @@
     },
 
     // ---------------- Lobby Rendering ----------------
-    renderRarityLegend() {
+    renderRarityLegend(tier = this.selectedTier) {
       const row = $('rarityLegendRow');
       row.innerHTML = '';
       for (const rid of RARITY_ORDER) {
@@ -644,7 +767,7 @@
         chip.style.background = r.bg;
         chip.style.color = r.text;
         chip.style.borderColor = r.border;
-        chip.textContent = `${r.name} (${r.dropRate}%)`;
+        chip.textContent = `${r.name} (${Rules.tiers[tier].rates[r.order]}%)`;
         row.appendChild(chip);
       }
     },
@@ -763,7 +886,7 @@
           const mel = ELEMENTS[m.element || 'none'] || ELEMENTS.none;
           card.className = `squad-slot filled ${m.isSelf ? 'self' : ''}`;
           card.innerHTML = `
-            <div class="sq-name" style="color:${mc.color}">${m.isHost ? '👑 ' : m.kind === 'bot' ? '🤖 ' : ''}${m.name}</div>
+            <div class="sq-name" style="color:${mc.color}">${m.isHost ? '👑 ' : m.kind === 'bot' ? '🤖 ' : ''}${escapeText(m.name)}</div>
             <div class="sq-meta">${mc.name} • Lv.${m.level || 1} • ${mel.icon} ${mel.name}</div>
             <div class="sq-meta">${m.kind === 'bot' ? 'Đồng đội AI' : `LC: ${m.gearScore || 0}`}</div>
           `;
@@ -778,11 +901,13 @@
       $('btnAddBot').disabled = !canHost || members.length >= MAX_PLAYERS;
       $('btnRemoveBot').disabled = !canHost || (inRoom ? Net.room.bots.length === 0 : this.localBots.length === 0);
       $('btnStartDungeon').disabled = !canHost;
-      $('btnStartDungeon').textContent = canHost ? '🏰 BẮT ĐẦU SĂN ẤN KÝ' : '⏳ Chờ chủ phòng bắt đầu...';
+      $('btnStartDungeon').textContent = canHost ? '🏰 BẮT ĐẦU VÁN' : '⏳ Chờ chủ phòng bắt đầu...';
 
-      const diff = this.getDifficultySummary();
-      $('lobbyDiffLabel').textContent = this.diffLabelText(diff.factor);
-      $('lobbyLevelGate').textContent = `Tối đa Lv.${this.profile.level}`;
+      const diff = this.getDifficultySummary(1);
+      $('runTier').value = diff.tier;
+      $('runTier').disabled = !canHost;
+      $('lobbyDiffLabel').textContent = 'Sức mạnh quái ×' + diff.factor.toFixed(2);
+      this.renderRarityLegend(diff.tier);
 
       $('statHp').textContent = st.maxHp;
       $('statHpBreak').textContent = `${st.baseHp}+${Math.max(0, st.maxHp - st.baseHp)}`;
@@ -887,7 +1012,6 @@
       const r = RARITIES[selItem.rarity] || RARITIES.common;
       const el = ELEMENTS[selItem.element || 'none'] || ELEMENTS.none;
       const classMatch = selItem.classTag === this.profile.classId;
-      const locked = selItem.requiredLevel > this.profile.level;
       const stParts = [];
       if (selItem.stats.hp) stParts.push(`+${selItem.stats.hp} HP`);
       if (selItem.stats.mp) stParts.push(`+${selItem.stats.mp} Mana`);
@@ -901,14 +1025,13 @@
       insEl.style.borderColor = r.bg;
       insEl.innerHTML = `
         <div class="ins-head">
-          <div class="ins-name" style="color:${selItem.rarity === 'common' ? '#f8fafc' : r.bg}">${selItem.name}</div>
+          <div class="ins-name" style="color:${selItem.rarity === 'common' ? '#f8fafc' : r.bg}">${escapeText(selItem.name)}</div>
           <span class="rar-chip" style="background:${r.bg};color:${r.text};border-color:${r.border}">${r.name}</span>
         </div>
         <div class="ins-meta">
           <span>Loại: <b>${SLOTS[selItem.slot].name}</b></span>
           <span>Hệ: <b style="color:${el.color}">${el.icon} ${el.name}</b></span>
           <span>Lực chiến: <b>${selItem.powerScore}</b></span>
-          <span style="color:${locked ? '#f87171' : '#86efac'}">Yêu cầu: <b>Lv.${selItem.requiredLevel}</b></span>
         </div>
         <div class="ins-stats">Chỉ số: ${stParts.join(' • ') || 'Không có'}</div>
         ${setInfo ? `<div class="ins-bonus" style="color:${setInfo.color}">${setInfo.icon} ${setInfo.name} (${setCount}/4) — 2 món: ${setInfo.bonus2Label} • 4 món: ${setInfo.bonus4Label}</div>` : ''}
@@ -922,8 +1045,7 @@
       if (this.selectedItemSource === 'inv') {
         const equipBtn = document.createElement('button');
         equipBtn.className = 'px-btn small primary';
-        equipBtn.textContent = locked ? `🔒 Cần Lv.${selItem.requiredLevel}` : 'Trang bị';
-        equipBtn.disabled = locked;
+        equipBtn.textContent = 'Trang bị';
         equipBtn.onclick = () => this.equipFromInventory(selItem.uid);
         acts.appendChild(equipBtn);
 
@@ -950,9 +1072,8 @@
       }
       const r = RARITIES[item.rarity] || RARITIES.common;
       const el = ELEMENTS[item.element || 'none'] || ELEMENTS.none;
-      const locked = !isEquipped && item.requiredLevel > this.profile.level;
       const selected = item.uid === this.selectedItemUid;
-      div.className = `item-tile ${isEquipped ? 'equipped-slot' : ''} ${item.rarity === 'common' ? 'common-bg' : ''} ${locked ? 'locked' : ''} ${selected ? 'selected' : ''}`;
+      div.className = `item-tile ${isEquipped ? 'equipped-slot' : ''} ${item.rarity === 'common' ? 'common-bg' : ''} ${selected ? 'selected' : ''}`;
       div.style.background = r.bg;
       div.style.borderColor = selected ? '#fde047' : r.border;
       div.style.color = r.text;
@@ -973,16 +1094,6 @@
         ed.textContent = el.icon;
         div.appendChild(ed);
       }
-      const lv = document.createElement('span');
-      lv.className = 'lvl-tag';
-      lv.textContent = `L${item.requiredLevel}`;
-      div.appendChild(lv);
-      if (locked) {
-        const lk = document.createElement('div');
-        lk.className = 'lock-tag';
-        lk.textContent = `🔒Lv.${item.requiredLevel}`;
-        div.appendChild(lk);
-      }
       return div;
     },
 
@@ -990,11 +1101,6 @@
       const idx = this.profile.inventory.findIndex((i) => i.uid === uid);
       if (idx === -1) return;
       const item = this.profile.inventory[idx];
-      if (item.requiredLevel > this.profile.level) {
-        this.toast(`Cần đạt Lv.${item.requiredLevel} để mặc trang bị này!`, 'warn');
-        Sound.play('error');
-        return;
-      }
       const prev = this.profile.equipped[item.slot];
       this.profile.equipped[item.slot] = item;
       this.profile.inventory.splice(idx, 1);
@@ -1052,7 +1158,7 @@
     startRun(stage, seed, difficulty) {
       this.stage = stage;
       this.seed = seed;
-      this.difficulty = difficulty || this.getDifficultySummary();
+      this.difficulty = difficulty?.tier ? difficulty : this.getDifficultySummary();
       this.dungeon = DungeonGen.generateDungeon(stage, seed);
 
       this.enemies = [];
@@ -1073,6 +1179,7 @@
       this.breakables = this.dungeon.breakables.map((b) => ({ ...b }));
 
       if (stage === 1) {
+        this.runSeed = seed;
         this.runKills = 0;
         this.runLoot = 0;
         this.runGold = 0;
@@ -1081,7 +1188,7 @@
 
       this.chests = this.dungeon.chestSpawns.map((cs) => ({
         ...cs,
-        rarity: Items.rollChestRarity(stage, cs.rngVal),
+        rarity: Items.rollRarity(this.difficulty.tier, cs.rngVal),
       }));
 
       this.players = [];
@@ -1154,18 +1261,51 @@
       // Populate patrolling guardians around the open citadel (NOT locked behind doors!)
       if (Net.isHost()) {
         for (const r of this.dungeon.rooms) {
-          if (r.type === 'spawn' || r.type === 'boss') continue;
-          const count = r.type === 'seal' ? 3 : r.type === 'treasure' ? 1 : 2;
+          const count = this.guardCount(r);
           this.spawnMonstersInRoom(r, count);
         }
       }
 
+      this.setupObjective(this.difficulty.objective || Rules.objectiveFor(this.runSeed, stage));
       this.camX = this.localPlayer.x - VIEW_W / 2;
       this.camY = this.localPlayer.y - VIEW_H / 2;
 
       this.showScreen('playing');
       this.refreshHud();
-      this.toast(`Màn ${stage}: Kích hoạt ${this.seals.length} Cổ Thạch Ấn Ký để đánh thức Trùm!`, 'gold');
+      this.toast('Triệu hồi trùm • ' + this.objectiveText(), 'gold');
+    },
+
+    setupObjective(kind) {
+      this.stageKills = 0;
+      const guards = this.dungeon.rooms.reduce((sum, r) => sum + this.guardCount(r), 0);
+      const tasks = {
+        seals: { seals: this.seals.length },
+        hunt: { kills: Math.min(guards, 6 + this.stage) },
+        treasure: { chests: Math.min(2, this.chests.length) },
+        ritual: { seals: 1, kills: Math.min(guards, 5) },
+      };
+      this.objective = tasks[kind];
+      if (!this.chests.length && kind === 'treasure') this.objective = tasks.hunt;
+    },
+
+    guardCount(room) {
+      if (room.type === 'spawn' || room.type === 'boss') return 0;
+      return room.type === 'seal' ? 3 : room.type === 'treasure' ? 1 : 2;
+    },
+
+    objectiveSteps() {
+      const labels = { kills: 'Hạ quái', seals: 'Kích hoạt ấn', chests: 'Mở rương' };
+      const steps = [];
+      for (const [kind, target] of Object.entries(this.objective)) {
+        const count = kind === 'kills' ? this.stageKills : kind === 'seals'
+          ? this.seals.filter(s => s.activated).length : this.chests.filter(c => c.opened).length;
+        if (count < target) steps.push({ kind, text: labels[kind] + ' ' + count + '/' + target });
+      }
+      return steps;
+    },
+
+    objectiveText() {
+      return this.objectiveSteps().map(step => step.text).join(' • ') || 'Đang gọi trùm…';
     },
 
     makeBotStats(classId, level) {
@@ -1393,8 +1533,14 @@
     },
 
     handleEnemyDeath(e) {
+      if (e.deathHandled) return;
+      e.deathHandled = true;
       this.spawnBurst(e.x, e.y, e.color || '#f87171', e.isBoss ? 30 : 10);
       this.runKills++;
+      if (!e.isBoss && Net.isHost() && !this.bossAwakened && this.objective.kills) {
+        this.stageKills++;
+        if (Net.inRoom()) Net.relay('hunt_progress', { count: this.stageKills });
+      }
       this.grantXpAndGold(e.xp || 15, e.gold || 6);
 
       if (Math.random() < (e.isBoss ? 1 : 0.36)) {
@@ -1410,9 +1556,9 @@
 
         const dropCount = 2 + (Math.random() < 0.55 ? 1 : 0);
         for (let i = 0; i < dropCount; i++) {
-          const rarity = Items.rollRarity(this.stage, true);
+          const rarity = Items.rollRarity(this.difficulty.tier);
           const item = Items.generateItem({
-            rarity, stage: this.stage, playerLevel: this.profile.level,
+            rarity, stage: this.stage, tier: this.difficulty.tier,
             classTag: i === 0 ? this.profile.classId : null,
           });
           const a = (Math.PI * 2 * i) / dropCount;
@@ -1440,7 +1586,7 @@
       }
       if (leveled) {
         Sound.play('levelup');
-        this.toast(`⬆ LÊN CẤP Lv.${this.profile.level}! Mở khóa trang bị mạnh hơn!`, 'gold');
+        this.toast(`⬆ LÊN CẤP Lv.${this.profile.level}! Chỉ số nhân vật đã tăng!`, 'gold');
         if (this.localPlayer) {
           const st = this.computeLocalStats();
           this.localPlayer.level = this.profile.level;
@@ -1552,7 +1698,7 @@
       });
       Sound.play('door');
       this.screenShake(4.5, 0.35);
-      this.toast(`⚔ 3/3 Ấn Ký đã khai mở! TRÙM ${tpl.name} đã thức tỉnh!`, 'warn');
+      this.toast(`⚔ Hoàn thành nhiệm vụ! TRÙM ${tpl.name} đã thức tỉnh!`, 'warn');
       if (Net.inRoom() && Net.isHost()) Net.relay('boss_awake', {});
     },
 
@@ -1581,7 +1727,7 @@
 
       // 55% chance to materialize a bonus colored chest beside completed Seal!
       if (isHostSide && Math.random() < 0.55) {
-        const rr = Items.rollChestRarity(this.stage);
+        const rr = Items.rollRarity(this.difficulty.tier);
         const ch = {
           id: `seal_ch_${seal.id}`,
           roomId: seal.roomId,
@@ -1600,16 +1746,15 @@
     getNearestInteractable() {
       const p = this.localPlayer;
       if (!p || p.down) return null;
-      for (const li of this.lootItems) {
-        if (Math.hypot(li.x - p.x, li.y - p.y) <= 28) return { kind: 'loot', obj: li };
-      }
+      const loot = this.lootItems.find(li => Math.hypot(li.x - p.x, li.y - p.y) <= 28);
+      if (loot && this.profile.inventory.length < 24) return { kind: 'loot', obj: loot };
       for (const ch of this.chests) {
         if (!ch.opened && Math.hypot(ch.x - p.x, ch.y - p.y) <= 30) return { kind: 'chest', obj: ch };
       }
       if (this.portal && Math.hypot(this.portal.x - p.x, this.portal.y - p.y) <= 30) {
         return { kind: 'portal', obj: this.portal };
       }
-      return null;
+      return loot ? { kind: 'loot', obj: loot } : null;
     },
 
     tryInteract() {
@@ -1636,13 +1781,13 @@
         Sound.play('chest');
         const r = RARITIES[ch.rarity];
         this.spawnBurst(ch.x, ch.y, r.bg, 16);
-        const item = Items.generateItem({ rarity: ch.rarity, stage: this.stage, playerLevel: this.profile.level });
+        const item = Items.generateItem({ rarity: ch.rarity, stage: this.stage, tier: this.difficulty.tier });
         this.spawnGroundItem(ch.x, ch.y + 14, item, false);
         this.toast(`Mở Rương ${r.name} → Rớt đồ ${r.name}!`, 'gold');
         if (Net.inRoom()) Net.relay('chest_open', { chestId: ch.id, item });
       } else if (target.kind === 'portal') {
         Sound.play('portal');
-        if (this.stage + 1 > (this.profile.highestStage || 1)) {
+        if (this.stage < Rules.stages && this.stage + 1 > (this.profile.highestStage || 1)) {
           this.profile.highestStage = this.stage + 1;
           Items.saveProfile(this.profile);
         }
@@ -1651,10 +1796,13 @@
     },
 
     showEndModal(victory) {
+      if (!Net.inRoom()) this.mode = 'ended';
+      const finished = victory && this.stage === Rules.stages;
       $('endModal').classList.remove('hidden');
-      $('endTitle').textContent = victory ? `🎉 HOÀN THÀNH MÀN ${this.stage}!` : '💀 BẠN ĐÃ GỤC NGÃ';
+      $('endTitle').textContent = finished ? '🏆 CHINH PHỤC HẦM NGỤC!' : victory ? `🎉 HOÀN THÀNH MÀN ${this.stage}!` : '💀 BẠN ĐÃ GỤC NGÃ';
       $('endTitle').style.color = victory ? '#fde047' : '#f87171';
-      $('endSubtitle').textContent = victory
+      $('endSubtitle').textContent = finished
+        ? 'Hoàn thành 4 màn ở độ khó ' + Rules.tiers[this.difficulty.tier].name + '!' : victory
         ? `Cánh cổng sang Màn ${this.stage + 1} (${window.GameData.BIOMES[this.stage % window.GameData.BIOMES.length].name}) đã mở!`
         : 'Đừng lo — toàn bộ XP, vàng và trang bị đã nhặt vẫn được lưu lại!';
       $('endStats').innerHTML = `
@@ -1663,7 +1811,7 @@
         <div>Vàng thu được: <b>+${this.runGold}</b></div>
         <div>XP thu được: <b>+${this.runXp}</b></div>
       `;
-      $('btnEndNext').classList.toggle('hidden', !victory || (Net.inRoom() && !Net.isHost()));
+      $('btnEndNext').classList.toggle('hidden', finished || !victory || !Net.isHost());
     },
 
     applyEnemySnapshot(list) {
@@ -1689,7 +1837,8 @@
 
     // ---------------- Main Loop ----------------
     loop(now) {
-      const dt = Math.min(0.05, (now - this.lastFrame) / 1000);
+      // Use the animation frame clock from the first callback onward.
+      const dt = Math.max(0, Math.min(0.05, (now - (this.lastFrame ?? now)) / 1000));
       this.lastFrame = now;
       this.time += dt;
 
@@ -1801,6 +1950,7 @@
       for (const pl of this.players) {
         if (pl.atkCd > 0) pl.atkCd -= dt;
         if (pl.swingAnim > 0) pl.swingAnim -= dt;
+        if (pl.castFx && (pl.down || (pl.castFx.age += dt) >= 0.45)) pl.castFx = null;
         if (pl.comboReset > 0) {
           pl.comboReset -= dt;
           if (pl.comboReset <= 0) pl.comboStep = 0;
@@ -1867,9 +2017,6 @@
             if (s.progress >= 100) {
               s.activated = true;
               this.applySealReward(s, true);
-              if (this.seals.every((x) => x.activated) && !this.bossAwakened) {
-                this.spawnBoss();
-              }
             }
             if (Net.inRoom() && (Math.floor(prevPct / 5) !== Math.floor(s.progress / 5) || s.activated)) {
               Net.relay('seal_sync', { id: s.id, progress: s.progress, activated: s.activated });
@@ -1878,6 +2025,7 @@
         }
       }
 
+      if (Net.isHost() && !this.bossAwakened && this.objectiveSteps().length === 0) this.spawnBoss();
       if (Net.isHost()) this.updateEnemies(dt);
       else for (const e of this.enemies) if (e.flash > 0) e.flash -= dt;
 
@@ -2483,20 +2631,19 @@
         const div = document.createElement('div');
         div.className = 'ally-card';
         div.innerHTML = `
-          <div>${pl.isBot ? '🤖 ' : ''}${pl.name} <small style="color:#94a3b8">${CLASSES[pl.classId].name}</small></div>
+          <div>${pl.isBot ? '🤖 ' : ''}${escapeText(pl.name)} <small style="color:#94a3b8">${CLASSES[pl.classId].name}</small></div>
           <div class="ally-bar"><div style="width:${Math.max(0, (pl.hp / pl.maxHp) * 100)}%;background:${pl.down ? '#ef4444' : '#22c55e'}"></div></div>
         `;
         alliesWrap.appendChild(div);
       }
 
-      const lit = this.seals.filter((s) => s.activated).length;
-      $('hudStageTitle').textContent = `Màn ${this.stage} • ${this.dungeon.biome.name}`;
-      $('hudDiffBadge').textContent = `x${this.difficulty.factor.toFixed(2)}`;
+      $('hudStageTitle').textContent = `Màn ${this.stage}/${Rules.stages} • ${this.dungeon.biome.name}`;
+      $('hudDiffBadge').textContent = Rules.tiers[this.difficulty.tier].name;
       $('hudRoomTag').textContent = this.bossDefeated
         ? '✓ Cổng đã mở!'
         : this.bossAwakened
         ? '⚔ Trùm đã thức tỉnh!'
-        : `Ấn ký: ${lit}/${this.seals.length}`;
+        : this.objectiveText();
 
       const boss = this.enemies.find((e) => e.isBoss && e.hp > 0);
       $('bossBarWrap').classList.toggle('hidden', !boss);
@@ -2539,7 +2686,7 @@
           prompt.textContent = `[E] Mở Rương ${r.name} (ra đồ ${r.name})`;
           prompt.style.borderColor = r.bg;
         } else {
-          prompt.textContent = `[E] Vào Cổng qua Màn ${this.stage + 1}`;
+          prompt.textContent = this.stage === Rules.stages ? '[E] Kết thúc ván' : `[E] Vào Cổng qua Màn ${this.stage + 1}`;
           prompt.style.borderColor = '#fde047';
         }
       }
@@ -2578,7 +2725,7 @@
           const px = tx * TILE_SIZE;
           const py = ty * TILE_SIZE;
           if (t === 1) {
-            ctx.drawImage(tiles.floors[d.variants[ty * d.mapW + tx]], px, py);
+            ctx.drawImage(tiles.floors[d.variants[ty * d.mapW + tx]], px, py, 16, 16);
             // Soft cast shadow beneath north walls
             if (d.getTile(tx, ty - 1) === 2) {
               ctx.fillStyle = 'rgba(0,0,0,0.24)';
@@ -2587,7 +2734,7 @@
           } else if (t === 2) {
             const southFloor = d.getTile(tx, ty + 1) === 1;
             const useMoss = (tx + ty) % 3 === 0;
-            ctx.drawImage(southFloor ? (useMoss ? tiles.wallFrontMoss : tiles.wallFront) : tiles.wallTop, px, py);
+            ctx.drawImage(southFloor ? (useMoss ? tiles.wallFrontMoss : tiles.wallFront) : tiles.wallTop, px, py, 16, 16);
           }
         }
       }
@@ -2602,6 +2749,22 @@
           ctx.strokeStyle = biome.rugTrim;
           ctx.lineWidth = 2;
           ctx.strokeRect(r.cx - rw / 2 + 2, r.cy - rh / 2 + 2, rw - 4, rh - 4);
+          ctx.save();
+          ctx.translate(r.cx, r.cy);
+          ctx.lineWidth = 0.5;
+          ctx.strokeRect(-24,-14,48,28);
+          ctx.fillStyle = biome.rugTrim;
+          for (const side of [-1,1]) {
+            for (let y=-17;y<=17;y+=2) ctx.fillRect(29*side,y,side*2,0.75);
+            for (const x of [-21,-15,15,21]) {
+              ctx.fillRect(x-1,side*11,3,1);
+              ctx.fillRect(x,side*11-1,1,3);
+            }
+          }
+          ctx.rotate(Math.PI/4);
+          ctx.strokeRect(-9,-9,18,18);
+          ctx.strokeRect(-8,-8,16,16);
+          ctx.restore();
         } else if (r.type === 'boss') {
           // Grand Boss Sanctum rune circle
           ctx.strokeStyle = this.bossAwakened ? '#ef4444' : '#64748b';
@@ -2614,12 +2777,11 @@
           ctx.beginPath();
           ctx.arc(r.cx, r.cy, 36, 0, Math.PI * 2);
           ctx.stroke();
-          if (!this.bossAwakened && !this.bossDefeated) {
+          if (this.mode === 'playing' && !this.bossAwakened && !this.bossDefeated) {
             ctx.fillStyle = '#e2e8f0';
             ctx.font = 'bold 7px sans-serif';
             ctx.textAlign = 'center';
-            const rem = this.seals.filter((s) => !s.activated).length;
-            ctx.fillText(`Cần ${rem} Ấn Ký`, r.cx, r.cy + 3);
+            ctx.fillText(this.objectiveText(), r.cx, r.cy + 3);
           }
         }
 
@@ -2647,6 +2809,11 @@
           ctx.fillRect(tr.x - 1, tr.y - 2, 3, 2);
           if (!this.lowFx) {
             ctx.drawImage(Sprites.glows.warm, tr.x - 28, tr.y - 28, 56, 56);
+            for (let i = 0; i < 3; i++) {
+              const rise = (this.time * 13 + tr.x + i * 5) % 15;
+              ctx.fillStyle = rise < 7 ? '#fff2ac' : biome.torch;
+              ctx.fillRect(Math.round(tr.x + Math.sin(rise * 0.5 + i) * 3), tr.y - 4 - Math.floor(rise), 1, 1);
+            }
           }
         }
       }
@@ -2662,16 +2829,8 @@
         ctx.beginPath();
         ctx.arc(cf.x, cf.y, cf.radius, 0, Math.PI * 2);
         ctx.stroke();
-        // Stone ring + crossed logs
-        ctx.fillStyle = '#64748b';
-        ctx.fillRect(cf.x - 7, cf.y + 2, 14, 5);
-        ctx.fillStyle = '#78350f';
-        ctx.fillRect(cf.x - 6, cf.y, 12, 3);
-        const f = Math.round(Math.sin(this.time * 14) * 1.5);
-        ctx.fillStyle = '#f97316';
-        ctx.fillRect(cf.x - 4, cf.y - 6 - f, 8, 7 + f);
-        ctx.fillStyle = '#fde047';
-        ctx.fillRect(cf.x - 2, cf.y - 4 - f, 4, 4 + f);
+        const fire = Sprites.fireFrames[Math.floor(this.time * 12) % Sprites.fireFrames.length];
+        ctx.drawImage(fire, cf.x - 10, cf.y - 12, 20, 20);
       }
 
       // Ancient Seals (Cổ Thạch Ấn Ký)
@@ -2715,7 +2874,7 @@
         if (b.broken) continue;
         ctx.fillStyle = 'rgba(0,0,0,0.35)';
         ctx.fillRect(b.x - 5, b.y + 4, 10, 3);
-        ctx.drawImage(Sprites.props[b.kind], Math.round(b.x - 6), Math.round(b.y - 6));
+        ctx.drawImage(Sprites.props[b.kind], Math.round(b.x - 6), Math.round(b.y - 6), 12, 12);
       }
 
       // Portal (when Boss defeated)
@@ -2745,7 +2904,7 @@
           ctx.arc(ch.x, ch.y, 12 + Math.sin(this.time * 4 + ch.x) * 2, 0, Math.PI * 2);
           ctx.fill();
         }
-        ctx.drawImage(sp, Math.round(ch.x - 8), Math.round(ch.y - 9));
+        ctx.drawImage(sp, Math.round(ch.x - 8), Math.round(ch.y - 9), 16, 16);
       }
 
       // Orbs
@@ -2770,7 +2929,7 @@
         ctx.strokeStyle = r.border;
         ctx.lineWidth = 1;
         ctx.strokeRect(Math.round(li.x - 7), Math.round(li.y - 7 + bob), 14, 14);
-        ctx.drawImage(Sprites.getItemCanvas(li.item), Math.round(li.x - 6), Math.round(li.y - 6 + bob));
+        ctx.drawImage(Sprites.getItemCanvas(li.item), Math.round(li.x - 6), Math.round(li.y - 6 + bob), 12, 12);
       }
 
       // Ground hazard warning circles (boss roots / meteor slams / vines)
@@ -2825,10 +2984,10 @@
             ctx.stroke();
           }
           if (!this.lowFx) ctx.drawImage(Sprites.glows.red, e.x - 38, e.y - 38, 76, 76);
-          ctx.drawImage(sp, Math.round(e.x - 20), Math.round(e.y - 22 + bob));
+          ctx.drawImage(sp, Math.round(e.x - 20), Math.round(e.y - 22 + bob), 40, 40);
         } else {
           const sp = Sprites.enemies[e.type]?.right || Sprites.enemies.slime.right;
-          ctx.drawImage(sp, Math.round(e.x - 8), Math.round(e.y - 9 + bob));
+          ctx.drawImage(sp, Math.round(e.x - 8), Math.round(e.y - 9 + bob), 16, 16);
         }
 
         if (e.flash > 0) {
@@ -2866,15 +3025,23 @@
             ctx.stroke();
           }
 
-          const facingLeft = Math.cos(pl.aimAngle) < 0;
+          const cast = !pl.down && pl.castFx;
+          const pose = cast ? Math.sin(Math.PI * Math.min(1, cast.age / 0.32)) : 0;
+          const aim = pose ? cast.angle : pl.aimAngle;
+          const facingLeft = Math.cos(aim) < 0;
           const frame = pl.moving ? (Math.floor(this.time * 9) % 2) : 0;
           const visual = pl.isLocal
             ? Sprites.getHeroVisualFromEquipped(pl.classId, this.profile.equipped)
             : (pl.visual || Sprites.getHeroVisualFromEquipped(pl.classId, null));
           const sp = Sprites.getHeroSprite(pl.classId, visual, frame, facingLeft);
+          if (cast) drawCast(ctx, pl, sp, this.lowFx);
+          ctx.save();
+          const thrust = pl.classId === 'ranger' ? -3 : 2;
+          ctx.translate(Math.round(Math.cos(aim) * thrust * pose),
+            Math.round((pl.classId === 'mage' ? -5 : pl.classId === 'warrior' ? 2 : Math.sin(aim) * thrust) * pose));
           if (pl.invuln > 0 && Math.floor(this.time * 20) % 2 === 0) ctx.globalAlpha = 0.5;
           if (pl.down) ctx.globalAlpha = 0.35;
-          if (sp) ctx.drawImage(sp, Math.round(pl.x - 9), Math.round(pl.y - 11));
+          if (sp) ctx.drawImage(sp, Math.round(pl.x - 9), Math.round(pl.y - 11), 18, 18);
           ctx.globalAlpha = 1;
 
           // Held pixel weapon colored by rarity & element!
@@ -2885,10 +3052,13 @@
             const swingOffset = pl.swingAnim > 0 ? Math.sin(pl.swingAnim * 28) * 0.9 : 0;
             ctx.save();
             ctx.translate(Math.round(pl.x), Math.round(pl.y));
-            ctx.rotate(pl.aimAngle + swingOffset);
-            ctx.drawImage(wCanvas, 3, -6, 12, 12);
+            const sweep = pl.classId === 'knight' || pl.classId === 'warrior';
+            ctx.rotate(pl.spinTimer > 0 ? this.time * 14 : aim + swingOffset + (sweep ? pose * 1.3 : 0));
+            ctx.translate(3 * pose, 0);
+            ctx.drawImage(wCanvas, 2, -8, 16, 16);
             ctx.restore();
           }
+          ctx.restore();
 
           if (pl.shieldTimer > 0) {
             ctx.strokeStyle = pl.activeElement === 'earth' ? '#eab308' : '#38bdf8';
@@ -2918,11 +3088,18 @@
             goal = this.enemies.find((e) => e.isBoss && e.hp > 0) || this.dungeon.bossRoom;
             gCol = '#ef4444';
           } else {
+            const step = this.objectiveSteps()[0];
+            const candidates = step?.kind === 'kills' ? this.enemies :
+              step?.kind === 'chests' ? this.chests : this.seals;
             let bestD = Infinity;
-            for (const s of this.seals) {
-              if (s.activated) continue;
+            for (const s of candidates) {
+              if (s.activated || s.opened || s.hp <= 0) continue;
               const d2 = Math.hypot(s.x - lp.x, s.y - lp.y);
-              if (d2 < bestD) { bestD = d2; goal = s; gCol = ELEMENTS[s.element].color; }
+              if (d2 < bestD) {
+                bestD = d2;
+                goal = s;
+                gCol = step?.kind === 'kills' ? '#fb923c' : ELEMENTS[s.element]?.color || '#fde047';
+              }
             }
           }
           if (goal) {
@@ -2972,6 +3149,17 @@
       }
       for (const pr of this.projectiles) {
         ctx.fillStyle = pr.color;
+        if (!this.lowFx && pr.friendly) {
+          ctx.save();
+          ctx.translate(pr.x, pr.y);
+          ctx.rotate(Math.atan2(pr.vy, pr.vx));
+          for (let i = 1; i <= 5; i++) {
+            ctx.globalAlpha = (6 - i) * 0.11;
+            const width = Math.max(1, pr.radius - i);
+            ctx.fillRect(-4 * i, -width, 4, width * 2);
+          }
+          ctx.restore();
+        }
         if (pr.shape === 'arrow') {
           const a = Math.atan2(pr.vy, pr.vx);
           ctx.save();

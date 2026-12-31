@@ -1,0 +1,14 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "lz",
+  "main": "worker.mjs",
+  "compatibility_date": "2025-12-01",
+  "workers_dev": true,
+  "assets": { "directory": "./public" },
+  "durable_objects": {
+    "bindings": [{ "name": "LOBBY", "class_name": "GameLobby" }]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["GameLobby"] }
+  ]
+}

@@ -42,47 +42,18 @@
     nature: 'Cây',
   };
 
-  function rollRarity(stage = 1, isBoss = false, rng = Math.random) {
-    // Base drop rates: Common 48%, Uncommon 28%, Rare 15%, Epic 7%, Legendary 2%
-    // Deeper stages and boss drops gently boost higher rarities
-    const boost = (stage - 1) * 0.8 + (isBoss ? 1 : 0);
-    const weights = {
-      common: Math.max(12, 48 - boost * 10),
-      uncommon: Math.max(18, 28 - boost * 1.5),
-      rare: 15 + boost * 5,
-      epic: 7 + boost * 4.2,
-      legendary: 2 + boost * 2.4,
-    };
-    if (isBoss) weights.common = Math.max(8, weights.common * 0.4);
-    const total = RARITY_ORDER.reduce((sum, r) => sum + weights[r], 0);
-    let roll = rng() * total;
-    for (const r of RARITY_ORDER) {
-      roll -= weights[r];
-      if (roll <= 0) return r;
+  function rollRarity(tier, value = Math.random()) {
+    const rates = global.RunRules.tiers[tier].rates;
+    let cumulative = 0;
+    for (let i = 0; i < rates.length; i++) {
+      cumulative += rates[i];
+      if (value < cumulative / 100) return RARITY_ORDER[i];
     }
-    return 'common';
+    throw new RangeError('Invalid loot roll');
   }
 
-  function rollChestRarity(stage = 1, rngVal = Math.random()) {
-    const boost = (stage - 1) * 0.7;
-    const weights = {
-      common: Math.max(10, 42 - boost * 9),
-      uncommon: 28,
-      rare: 18 + boost * 3.5,
-      epic: 9 + boost * 3.5,
-      legendary: 3 + boost * 2.2,
-    };
-    const total = RARITY_ORDER.reduce((s, r) => s + weights[r], 0);
-    let roll = rngVal * total;
-    for (const r of RARITY_ORDER) {
-      roll -= weights[r];
-      if (roll <= 0) return r;
-    }
-    return 'common';
-  }
-
-  function generateItem({ rarity, slot, classTag, element, stage = 1, playerLevel = 1, forcedLevel = null, rng = Math.random }) {
-    const chosenRarity = rarity && RARITIES[rarity] ? rarity : rollRarity(stage, false, rng);
+  function generateItem({ rarity, slot, classTag, element, stage = 1, tier = 'easy', rng = Math.random }) {
+    const chosenRarity = rarity && RARITIES[rarity] ? rarity : rollRarity(tier, rng());
     const rar = RARITIES[chosenRarity];
     const chosenSlot = slot || SLOT_KEYS[Math.floor(rng() * SLOT_KEYS.length)];
     const classKeys = Object.keys(CLASSES);
@@ -98,13 +69,7 @@
       }
     }
 
-    // Level requirement scales with rarity & stage so lobby level gate feels rewarding & clear
-    const baseReq = forcedLevel !== null
-      ? forcedLevel
-      : Math.max(1, Math.min(20, Math.round(playerLevel + (stage - 1) * 0.7 + rar.levelBias - 1 + (rng() < 0.35 ? 1 : 0))));
-    const requiredLevel = Math.max(1, baseReq);
-
-    const scale = (1 + (requiredLevel - 1) * 0.26) * rar.powerMult;
+    const scale = (global.RunRules.tiers[tier].power + (stage - 1) * 0.26) * rar.powerMult;
     const stats = { hp: 0, mp: 0, atk: 0, def: 0, speed: 0, crit: 0 };
     let weaponType = null;
 
@@ -203,7 +168,6 @@
       classTag: chosenClass,
       element: chosenElement,
       setId,
-      requiredLevel,
       powerScore,
       sellValue,
       stats,
@@ -225,7 +189,6 @@
         classTag: classId,
         element: 'none',
         setId: 'royal',
-        requiredLevel: 1,
         powerScore: 10,
         sellValue: 5,
         stats: { hp: 0, mp: 0, atk: 4 + (preset.bonuses.atk || 0), def: 0, speed: 0, crit: preset.bonuses.crit || 0 },
@@ -241,7 +204,6 @@
         classTag: classId,
         element: 'none',
         setId: 'royal',
-        requiredLevel: 1,
         powerScore: 10,
         sellValue: 5,
         stats: {
@@ -264,7 +226,6 @@
         classTag: classId,
         element: 'none',
         setId: 'royal',
-        requiredLevel: 1,
         powerScore: 8,
         sellValue: 4,
         stats: { hp: classId === 'knight' || classId === 'warrior' ? 6 : 0, mp: classId === 'mage' ? 8 : 0, atk: 1, def: 1, speed: 0, crit: classId === 'ranger' ? 3 : 0 },
@@ -280,7 +241,6 @@
         classTag: classId,
         element: 'none',
         setId: 'royal',
-        requiredLevel: 1,
         powerScore: 8,
         sellValue: 4,
         stats: { hp: 0, mp: 0, atk: 0, def: 0, speed: Math.max(0, 4 + (preset.bonuses.speed || 0)), crit: 0 },
@@ -407,15 +367,14 @@
     const startClass = 'knight';
     const equipped = makeStarterGear(startClass, 'standard');
     // Give player 1 extra Lv.1 Uncommon elemental weapon in inventory so they can try elemental skill evolution right away in Lobby!
-    const fireSword = generateItem({ rarity: 'uncommon', slot: 'weapon', classTag: startClass, element: 'fire', forcedLevel: 1 });
+    const fireSword = generateItem({ rarity: 'uncommon', slot: 'weapon', classTag: startClass, element: 'fire' });
     fireSword.name = 'Kiếm Hỏa Long (Set)';
-    const fireHelm = generateItem({ rarity: 'uncommon', slot: 'helmet', classTag: startClass, element: 'fire', forcedLevel: 1 });
+    const fireHelm = generateItem({ rarity: 'uncommon', slot: 'helmet', classTag: startClass, element: 'fire' });
     fireHelm.name = 'Mũ Hỏa Long (Set)';
-    const frostArmor = generateItem({ rarity: 'rare', slot: 'armor', classTag: 'mage', element: 'water', forcedLevel: 1 });
+    const frostArmor = generateItem({ rarity: 'rare', slot: 'armor', classTag: 'mage', element: 'water' });
     frostArmor.name = 'Áo Băng Hải (Set)';
-    const frostBoots = generateItem({ rarity: 'uncommon', slot: 'boots', classTag: 'ranger', element: 'water', forcedLevel: 1 });
+    const frostBoots = generateItem({ rarity: 'uncommon', slot: 'boots', classTag: 'ranger', element: 'water' });
     frostBoots.name = 'Giày Băng Hải (Set)';
-    const lockedEpic = generateItem({ rarity: 'epic', slot: 'armor', classTag: 'knight', element: 'earth', forcedLevel: 3 });
     return {
       name: 'Hiệp Sĩ',
       classId: startClass,
@@ -425,7 +384,7 @@
       gold: 30,
       highestStage: 1,
       equipped,
-      inventory: [fireSword, fireHelm, frostArmor, frostBoots, lockedEpic],
+      inventory: [fireSword, fireHelm, frostArmor, frostBoots],
     };
   }
 
@@ -454,7 +413,6 @@
 
   global.Items = {
     rollRarity,
-    rollChestRarity,
     generateItem,
     makeStarterGear,
     computePlayerStats,

@@ -5,27 +5,27 @@
     common: {
       id: 'common', name: 'Thường', en: 'Common',
       bg: '#f1f5f9', bgDark: '#cbd5e1', border: '#94a3b8', text: '#1e293b',
-      glow: 'rgba(241,245,249,0.55)', dropRate: 48, powerMult: 1.0, statCount: 1, levelBias: 0, order: 0,
+      glow: 'rgba(241,245,249,0.55)', powerMult: 1.0, statCount: 1, order: 0,
     },
     uncommon: {
       id: 'uncommon', name: 'Khá', en: 'Uncommon',
       bg: '#22c55e', bgDark: '#16a34a', border: '#14532d', text: '#ffffff',
-      glow: 'rgba(34,197,94,0.65)', dropRate: 28, powerMult: 1.28, statCount: 2, levelBias: 1, order: 1,
+      glow: 'rgba(34,197,94,0.65)', powerMult: 1.28, statCount: 2, order: 1,
     },
     rare: {
       id: 'rare', name: 'Hiếm', en: 'Rare',
       bg: '#3b82f6', bgDark: '#2563eb', border: '#1e3a8a', text: '#ffffff',
-      glow: 'rgba(59,130,246,0.7)', dropRate: 15, powerMult: 1.62, statCount: 3, levelBias: 2, order: 2,
+      glow: 'rgba(59,130,246,0.7)', powerMult: 1.62, statCount: 3, order: 2,
     },
     epic: {
-      id: 'epic', name: 'Sử Thi', en: 'Epic',
+      id: 'epic', name: 'Siêu Hiếm', en: 'Epic',
       bg: '#a855f7', bgDark: '#9333ea', border: '#581c87', text: '#ffffff',
-      glow: 'rgba(168,85,247,0.78)', dropRate: 7, powerMult: 2.05, statCount: 4, levelBias: 3, order: 3,
+      glow: 'rgba(168,85,247,0.78)', powerMult: 2.05, statCount: 4, order: 3,
     },
     legendary: {
       id: 'legendary', name: 'Huyền Thoại', en: 'Legendary',
       bg: '#ef4444', bgDark: '#dc2626', border: '#fef08a', text: '#fef08a',
-      glow: 'rgba(239,68,68,0.88)', dropRate: 2, powerMult: 2.65, statCount: 5, levelBias: 4, order: 4,
+      glow: 'rgba(239,68,68,0.88)', powerMult: 2.65, statCount: 5, order: 4,
     },
   };
 

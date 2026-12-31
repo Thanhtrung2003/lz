@@ -1,0 +1,39 @@
+services:
+  game:
+    image: node:22-alpine
+    restart: unless-stopped
+    user: node
+    working_dir: /app
+    command: ["node", "server.js"]
+    environment:
+      HOST: 0.0.0.0
+      PORT: "3000"
+      PUBLIC_URL: https://${DOMAIN:?Set DOMAIN in .env}
+      INVITE_ONLY: "${INVITE_ONLY:-true}"
+    volumes:
+      - ./server.js:/app/server.js:ro
+      - ./rooms.cjs:/app/rooms.cjs:ro
+      - ./public:/app/public:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      - game
+    environment:
+      DOMAIN: "${DOMAIN:?Set DOMAIN in .env}"
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+volumes:
+  caddy_data:
+  caddy_config:
