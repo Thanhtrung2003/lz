@@ -26,7 +26,7 @@ test('each tier matches its displayed drop rates, including zero weights', () =>
       counts[GameData.RARITIES[rarity].order]++;
     }
     assert.deepEqual(counts, config.rates.map(rate => rate * 100));
-    const { factor } = rules.difficulty(tier, 1, [{ level: 1, gearScore: 24 }], 0);
+    const { factor } = rules.difficulty(tier, 1, [{ gearScore: 40 }], 0);
     assert.ok(factor > lastFactor);
     lastFactor = factor;
     const item = Items.generateItem({ tier, rng: () => 0 });

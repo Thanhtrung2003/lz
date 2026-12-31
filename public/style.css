@@ -575,7 +575,7 @@ kbd {
 .chat-form { display: flex; gap: 4px; }
 .chat-form input { flex: 1; padding: 4px 7px; font-size: 11px; }
 
-/* Stats & XP */
+/* Character and equipment stats */
 .stats-summary {
   display: grid;
   grid-template-columns: repeat(6, 1fr);
@@ -594,10 +594,8 @@ kbd {
 .st-box.hp b { color: #fca5a5; }
 .st-box.mp b { color: #93c5fd; }
 
-.xp-wrap { display: flex; flex-direction: column; gap: 3px; }
-.xp-labels { display: flex; justify-content: space-between; font-size: 10px; color: #cbd5e1; }
-.xp-bar { height: 7px; background: #0f172a; border: 1px solid #475569; border-radius: 2px; overflow: hidden; }
-.xp-fill { height: 100%; background: linear-gradient(90deg, #eab308, #fde047); width: 0%; transition: width 0.2s; }
+.gear-summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; text-align: center; font-size: 11px; font-weight: 700; }
+.gear-summary span { background: #101021; border-bottom: 2px solid currentColor; padding: 4px 0; }
 
 /* Equipment & Inventory Grid */
 .equipped-grid {
@@ -732,7 +730,7 @@ kbd {
   font-weight: 800;
   gap: 6px;
 }
-.hud-lvl { color: #86efac; }
+.hud-score { color: #86efac; white-space: nowrap; }
 .hud-gold { color: #fde047; }
 
 .bar-wrap {

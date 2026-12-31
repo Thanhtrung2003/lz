@@ -2,10 +2,10 @@
 (function (root) {
   'use strict';
   const tiers = {
-    easy:   { name: 'Dễ',         multiplier: 0.75, power: 1,   rates: [60, 30, 10,  0,  0] },
-    normal: { name: 'Trung bình', multiplier: 1,    power: 1.8, rates: [25, 35, 32,  8,  0] },
-    hard:   { name: 'Khó',        multiplier: 1.5,  power: 3,   rates: [ 0,  0, 70, 25,  5] },
-    hell:   { name: 'Địa ngục',   multiplier: 2.2,  power: 5,   rates: [ 0,  0, 35, 45, 20] },
+    easy:   { name: 'Dễ',         multiplier: 1, rates: [60, 30, 10,  0,  0] },
+    normal: { name: 'Trung bình', multiplier: 1.6, rates: [25, 35, 32,  8,  0] },
+    hard:   { name: 'Khó',        multiplier: 2.6, rates: [ 0,  0, 70, 25,  5] },
+    hell:   { name: 'Địa ngục',   multiplier: 4.1, rates: [ 0,  0, 35, 45, 20] },
   };
   const objectives = ['hunt', 'treasure', 'seals', 'ritual'];
   function objectiveFor(seed, stage) {
@@ -21,11 +21,10 @@
   }
   function difficulty(tier, stage, players, bots) {
     const playerCount = players.length + bots;
-    const avgLevel = players.reduce((n, p) => n + (p.level || 1), 0) / players.length;
-    const avgGear = players.reduce((n, p) => n + (p.gearScore || 10), 0) / players.length;
-    const base = 1 + (stage - 1) * 0.35 + (avgLevel - 1) * 0.14 +
-      Math.max(0, avgGear - 16) * 0.014 + (playerCount - 1) * 0.24;
-    return { tier, playerCount, avgLevel: +avgLevel.toFixed(1), avgGear: Math.round(avgGear),
+    // Only companions use party gear. Upgrades should not strengthen the monsters.
+    const avgGear = players.reduce((n, p) => n + (p.gearScore ?? 40), 0) / players.length;
+    const base = (1 + (stage - 1) * 0.35) * (1 + (playerCount - 1) * 0.24);
+    return { tier, playerCount, avgGear: Math.round(avgGear),
       factor: +(base * tiers[tier].multiplier).toFixed(2) };
   }
   const rules = { tiers, stages: objectives.length, objectiveFor, difficulty };

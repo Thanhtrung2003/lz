@@ -65,7 +65,7 @@
             <span id="lobbyModeBadge" class="badge">SOLO</span>
           </div>
           <div class="lh-right">
-            <span class="stat-pill">Lv.<b id="lhLevel">1</b></span>
+            <span class="stat-pill">Lực chiến <b id="lhScore">0</b></span>
             <span class="stat-pill gold">🪙 <b id="lhGold">0</b></span>
             <button id="btnLobbyBack" class="px-btn small">Thoát</button>
           </div>
@@ -88,7 +88,7 @@
             <div id="classGrid" class="class-grid"></div>
 
             <div class="preset-section">
-              <div class="sub-label">Chọn nhanh bộ trang bị khởi đầu (Lv.1):</div>
+              <div class="sub-label">Chọn nhanh bộ trang bị khởi đầu</div>
               <div id="presetGrid" class="preset-grid"></div>
             </div>
 
@@ -129,7 +129,7 @@
                 <select id="runTier"></select>
               </div>
               <div class="dc-row"><span>4 màn • 4 nhiệm vụ</span><b id="lobbyDiffLabel" class="accent-gold"></b></div>
-              <div>Nhặt là mặc được • Không yêu cầu cấp</div>
+              <div>Trang bị càng hiếm, máu và công càng cao.</div>
             </div>
 
             <button id="btnStartDungeon" class="px-btn primary large start-btn">
@@ -163,21 +163,13 @@
               <div class="st-box"><span>CM%</span><b id="statCrit">10%</b></div>
             </div>
 
-            <div class="xp-wrap">
-              <div class="xp-labels">
-                <span>Cấp độ <b id="xpLevelText">Lv.1</b></span>
-                <span id="xpValText">0 / 70 XP</span>
-                <span>Lực chiến: <b id="gearScoreText">0</b></span>
-              </div>
-              <div class="xp-bar"><div id="xpFill" class="xp-fill"></div></div>
-            </div>
-
-            <div class="sub-label">Đang mặc (4 loại trang bị chính):</div>
+            <div class="sub-label">Lực chiến từng món đang mặc</div>
+            <div id="gearSummary" class="gear-summary"></div>
             <div id="equippedGrid" class="equipped-grid"></div>
 
             <div class="inv-header">
               <div class="sub-label">Kho đồ (<span id="invCount">0</span>/24)</div>
-              <button id="btnResetDemoSave" class="px-link" title="Reset nhân vật về Lv.1">Reset Save</button>
+              <button id="btnResetDemoSave" class="px-link" title="Đặt lại nhân vật và kho đồ">Reset Save</button>
             </div>
             <div id="inventoryGrid" class="inventory-grid"></div>
 
@@ -196,7 +188,7 @@
           <div class="hud-bars">
             <div class="hud-top-row">
               <span id="hudPlayerName">Hiệp Sĩ</span>
-              <span class="hud-lvl">Lv.<b id="hudLevel">1</b></span>
+              <span class="hud-score" title="Lực chiến trang bị">LC <b id="hudScore">0</b></span>
               <span class="hud-gold">🪙<b id="hudGold">0</b></span>
             </div>
             <div class="bar-wrap hp">
@@ -276,7 +268,7 @@
     <div id="invModal" class="overlay-screen modal-dim hidden">
       <div class="pixel-panel modal-card wide">
         <div class="modal-head">
-          <h2>🎒 Kho Đồ &amp; Trang Bị (Lv.<b id="modalLevel">1</b>)</h2>
+          <h2>🎒 Kho đồ • Lực chiến <b id="modalScore">0</b></h2>
           <button id="btnCloseInvModal" class="px-btn small">Đóng (Tab)</button>
         </div>
         <div class="modal-inv-body">

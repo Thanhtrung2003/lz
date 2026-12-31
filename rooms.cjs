@@ -52,7 +52,7 @@ function createHub(inviteOnly, randomIndex, newKey = () => crypto.randomUUID()) 
         id: p.id,
         name: p.name,
         classId: p.classId,
-        level: p.level,
+        atk: p.atk,
         gearScore: p.gearScore,
         element: p.element,
         maxHp: p.maxHp,
@@ -175,8 +175,8 @@ function createHub(inviteOnly, randomIndex, newKey = () => crypto.randomUUID()) 
       client.name = data.name.trim().slice(0, 18) || `Hiệp Sĩ ${client.id}`;
     }
     if (validClasses.includes(data.classId)) client.classId = data.classId;
-    if (typeof data.level === 'number' && Number.isFinite(data.level)) {
-      client.level = Math.max(1, Math.min(99, Math.floor(data.level)));
+    if (Number.isFinite(data.atk)) {
+      client.atk = Math.max(1, Math.min(999, Math.round(data.atk)));
     }
     if (typeof data.gearScore === 'number' && Number.isFinite(data.gearScore)) {
       client.gearScore = Math.max(0, Math.min(9999, Math.round(data.gearScore)));
@@ -398,8 +398,8 @@ function createHub(inviteOnly, randomIndex, newKey = () => crypto.randomUUID()) 
       roomCode: null,
       name: `Hiệp Sĩ ${nextClientId - 1}`,
       classId: 'knight',
-      level: 1,
-      gearScore: 10,
+      atk: 14,
+      gearScore: 40,
       element: 'none',
       maxHp: 100,
       maxMp: 100,

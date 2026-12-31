@@ -5,27 +5,27 @@
     common: {
       id: 'common', name: 'Thường', en: 'Common',
       bg: '#f1f5f9', bgDark: '#cbd5e1', border: '#94a3b8', text: '#1e293b',
-      glow: 'rgba(241,245,249,0.55)', powerMult: 1.0, statCount: 1, order: 0,
+      glow: 'rgba(241,245,249,0.55)', score: 10, order: 0,
     },
     uncommon: {
       id: 'uncommon', name: 'Khá', en: 'Uncommon',
       bg: '#22c55e', bgDark: '#16a34a', border: '#14532d', text: '#ffffff',
-      glow: 'rgba(34,197,94,0.65)', powerMult: 1.28, statCount: 2, order: 1,
+      glow: 'rgba(34,197,94,0.65)', score: 16, order: 1,
     },
     rare: {
       id: 'rare', name: 'Hiếm', en: 'Rare',
       bg: '#3b82f6', bgDark: '#2563eb', border: '#1e3a8a', text: '#ffffff',
-      glow: 'rgba(59,130,246,0.7)', powerMult: 1.62, statCount: 3, order: 2,
+      glow: 'rgba(59,130,246,0.7)', score: 25, order: 2,
     },
     epic: {
       id: 'epic', name: 'Siêu Hiếm', en: 'Epic',
       bg: '#a855f7', bgDark: '#9333ea', border: '#581c87', text: '#ffffff',
-      glow: 'rgba(168,85,247,0.78)', powerMult: 2.05, statCount: 4, order: 3,
+      glow: 'rgba(168,85,247,0.78)', score: 38, order: 3,
     },
     legendary: {
       id: 'legendary', name: 'Huyền Thoại', en: 'Legendary',
       bg: '#ef4444', bgDark: '#dc2626', border: '#fef08a', text: '#fef08a',
-      glow: 'rgba(239,68,68,0.88)', powerMult: 2.65, statCount: 5, order: 4,
+      glow: 'rgba(239,68,68,0.88)', score: 55, order: 4,
     },
   };
 
@@ -166,10 +166,10 @@
   const CLASS_KEYS = ['knight', 'warrior', 'ranger', 'mage'];
 
   const LOADOUT_PRESETS = [
-    { id: 'standard', name: 'Tân Binh', desc: 'Cân bằng HP, Mana và Công theo Class.', bonuses: { hp: 10, mp: 10, atk: 2, def: 1, speed: 0, crit: 0 } },
-    { id: 'vanguard', name: 'Hộ Vệ', desc: 'Ưu tiên Máu (+30) & Giáp (+3) chống chịu.', bonuses: { hp: 30, mp: 0, atk: 0, def: 3, speed: -2, crit: 0 } },
-    { id: 'arcane', name: 'Bí Pháp', desc: 'Ưu tiên Mana (+35) & hồi Mana để spam chiêu.', bonuses: { hp: 0, mp: 35, atk: 2, def: 0, speed: 0, crit: 2 } },
-    { id: 'swift', name: 'Thần Tốc', desc: 'Ưu tiên Tốc chạy (+12) & Chí mạng (+8%).', bonuses: { hp: 0, mp: 5, atk: 2, def: 0, speed: 12, crit: 8 } },
+    { id: 'standard', name: 'Tân Binh', desc: '+4 HP, +4 Mana, +1 Công.', bonuses: { hp: 4, mp: 4, atk: 1 } },
+    { id: 'vanguard', name: 'Hộ Vệ', desc: '+10 HP, +1 Thủ.', bonuses: { hp: 10, def: 1 } },
+    { id: 'arcane', name: 'Bí Pháp', desc: '+16 Mana, +1 Công.', bonuses: { mp: 16, atk: 1 } },
+    { id: 'swift', name: 'Thần Tốc', desc: '+4 Tốc chạy, +3% Chí mạng.', bonuses: { speed: 4, crit: 3 } },
   ];
 
   // 4 classes × 2 skills × 5 elements
@@ -278,45 +278,45 @@
 
   // 14 Distinct Monsters — each species has unique silhouette, movement AI & signature attack!
   const ENEMIES = {
-    slime: { name: 'Slime Bùn Xanh', hp: 38, dmg: 9, speed: 34, radius: 7, xp: 14, gold: 5, ai: 'hop', color: '#4ade80' },
-    acid_slime: { name: 'Slime Axit Tím', hp: 46, dmg: 11, speed: 36, radius: 7, xp: 18, gold: 7, ai: 'hop_spore', range: 90, cd: 2.8, projColor: '#a855f7', color: '#a855f7' },
-    goblin: { name: 'Goblin Đạo Tặc', hp: 42, dmg: 11, speed: 56, radius: 7, xp: 18, gold: 8, ai: 'zigzag', color: '#84cc16' },
-    goblin_scout: { name: 'Goblin Ném Lao', hp: 38, dmg: 10, speed: 50, radius: 7, xp: 20, gold: 8, ai: 'skirmish', range: 130, cd: 2.0, projColor: '#a3e635', color: '#65a30d' },
-    skeleton_archer: { name: 'Cung Thủ Xương', hp: 42, dmg: 12, speed: 40, radius: 7, xp: 22, gold: 9, ai: 'skirmish', range: 155, cd: 2.1, projColor: '#f8fafc', color: '#e2e8f0' },
-    skeleton_knight: { name: 'Kỵ Sĩ Xương Khiên', hp: 74, dmg: 14, speed: 38, radius: 8, xp: 28, gold: 12, ai: 'shield_dash', range: 95, cd: 2.9, color: '#cbd5e1', armored: true },
-    mushroom: { name: 'Nấm Độc Cổ Thụ', hp: 56, dmg: 11, speed: 24, radius: 8, xp: 22, gold: 9, ai: 'spore', range: 105, cd: 2.7, projColor: '#c084fc', color: '#a855f7' },
-    thorn_vine: { name: 'Cây Gai Săn Mồi', hp: 60, dmg: 12, speed: 18, radius: 8, xp: 24, gold: 10, ai: 'vine_whip', range: 120, cd: 2.3, projColor: '#4ade80', color: '#22c55e' },
-    orc_axe: { name: 'Orc Rìu Cuồng', hp: 86, dmg: 17, speed: 42, radius: 9, xp: 32, gold: 13, ai: 'charger', range: 125, cd: 3.1, color: '#f97316' },
-    orc_shaman: { name: 'Pháp Sư Orc', hp: 58, dmg: 12, speed: 36, radius: 8, xp: 30, gold: 13, ai: 'healer', range: 135, cd: 3.2, projColor: '#86efac', color: '#4d7c0f' },
-    fire_imp: { name: 'Tiểu Quỷ Lửa', hp: 50, dmg: 14, speed: 54, radius: 7, xp: 26, gold: 11, ai: 'blink_ranged', range: 145, cd: 2.1, projColor: '#fb923c', color: '#ef4444' },
-    ice_wisp: { name: 'Tinh Linh Băng', hp: 48, dmg: 13, speed: 52, radius: 7, xp: 28, gold: 12, ai: 'orbiter', range: 120, cd: 2.2, projColor: '#38bdf8', color: '#38bdf8' },
-    stone_golem: { name: 'Người Đá Cổ', hp: 120, dmg: 19, speed: 24, radius: 10, xp: 38, gold: 16, ai: 'slam', range: 58, cd: 2.9, color: '#94a3b8' },
-    dark_mage: { name: 'Thuật Sĩ Hắc Ám', hp: 64, dmg: 15, speed: 38, radius: 8, xp: 34, gold: 15, ai: 'blink_burst', range: 160, cd: 2.5, projColor: '#e879f9', color: '#a855f7' },
+    slime: { name: 'Slime Bùn Xanh', hp: 38, dmg: 9, speed: 34, radius: 7, gold: 5, ai: 'hop', color: '#4ade80' },
+    acid_slime: { name: 'Slime Axit Tím', hp: 46, dmg: 11, speed: 36, radius: 7, gold: 7, ai: 'hop_spore', range: 90, cd: 2.8, projColor: '#a855f7', color: '#a855f7' },
+    goblin: { name: 'Goblin Đạo Tặc', hp: 42, dmg: 11, speed: 56, radius: 7, gold: 8, ai: 'zigzag', color: '#84cc16' },
+    goblin_scout: { name: 'Goblin Ném Lao', hp: 38, dmg: 10, speed: 50, radius: 7, gold: 8, ai: 'skirmish', range: 130, cd: 2.0, projColor: '#a3e635', color: '#65a30d' },
+    skeleton_archer: { name: 'Cung Thủ Xương', hp: 42, dmg: 12, speed: 40, radius: 7, gold: 9, ai: 'skirmish', range: 155, cd: 2.1, projColor: '#f8fafc', color: '#e2e8f0' },
+    skeleton_knight: { name: 'Kỵ Sĩ Xương Khiên', hp: 74, dmg: 14, speed: 38, radius: 8, gold: 12, ai: 'shield_dash', range: 95, cd: 2.9, color: '#cbd5e1', armored: true },
+    mushroom: { name: 'Nấm Độc Cổ Thụ', hp: 56, dmg: 11, speed: 24, radius: 8, gold: 9, ai: 'spore', range: 105, cd: 2.7, projColor: '#c084fc', color: '#a855f7' },
+    thorn_vine: { name: 'Cây Gai Săn Mồi', hp: 60, dmg: 12, speed: 18, radius: 8, gold: 10, ai: 'vine_whip', range: 120, cd: 2.3, projColor: '#4ade80', color: '#22c55e' },
+    orc_axe: { name: 'Orc Rìu Cuồng', hp: 86, dmg: 17, speed: 42, radius: 9, gold: 13, ai: 'charger', range: 125, cd: 3.1, color: '#f97316' },
+    orc_shaman: { name: 'Pháp Sư Orc', hp: 58, dmg: 12, speed: 36, radius: 8, gold: 13, ai: 'healer', range: 135, cd: 3.2, projColor: '#86efac', color: '#4d7c0f' },
+    fire_imp: { name: 'Tiểu Quỷ Lửa', hp: 50, dmg: 14, speed: 54, radius: 7, gold: 11, ai: 'blink_ranged', range: 145, cd: 2.1, projColor: '#fb923c', color: '#ef4444' },
+    ice_wisp: { name: 'Tinh Linh Băng', hp: 48, dmg: 13, speed: 52, radius: 7, gold: 12, ai: 'orbiter', range: 120, cd: 2.2, projColor: '#38bdf8', color: '#38bdf8' },
+    stone_golem: { name: 'Người Đá Cổ', hp: 120, dmg: 19, speed: 24, radius: 10, gold: 16, ai: 'slam', range: 58, cd: 2.9, color: '#94a3b8' },
+    dark_mage: { name: 'Thuật Sĩ Hắc Ám', hp: 64, dmg: 15, speed: 38, radius: 8, gold: 15, ai: 'blink_burst', range: 160, cd: 2.5, projColor: '#e879f9', color: '#a855f7' },
   };
 
   // 4 Unique Bosses — distinct art, mobility & signature move sets!
   const BOSSES = {
     skeleton_king: {
       name: 'Vua Bộ Xương', title: 'Chúa Tể Hầm Mộ',
-      hp: 430, dmg: 18, speed: 40, radius: 16, xp: 130, gold: 60,
+      hp: 430, dmg: 18, speed: 40, radius: 16, gold: 60,
       color: '#f8fafc', accent: '#eab308', element: 'earth',
       minions: ['skeleton_knight', 'skeleton_archer'],
     },
     elder_treant: {
       name: 'Cổ Thụ Bạo Chúa', title: 'Hộ Vệ Rừng Độc',
-      hp: 540, dmg: 20, speed: 28, radius: 17, xp: 160, gold: 75,
+      hp: 540, dmg: 20, speed: 28, radius: 17, gold: 75,
       color: '#4ade80', accent: '#854d0e', element: 'nature',
       minions: ['mushroom', 'thorn_vine'],
     },
     magma_warden: {
       name: 'Ác Ma Dung Nham', title: 'Vua Lò Rèn Đen',
-      hp: 650, dmg: 23, speed: 42, radius: 17, xp: 190, gold: 90,
+      hp: 650, dmg: 23, speed: 42, radius: 17, gold: 90,
       color: '#ff6b35', accent: '#fde047', element: 'fire',
       minions: ['fire_imp', 'orc_axe'],
     },
     dark_overlord: {
       name: 'Chúa Tể Hắc Ám', title: 'Bá Vương Ngục Tối',
-      hp: 780, dmg: 25, speed: 46, radius: 17, xp: 230, gold: 120,
+      hp: 780, dmg: 25, speed: 46, radius: 17, gold: 120,
       color: '#c084fc', accent: '#ef4444', element: 'water',
       minions: ['dark_mage', 'ice_wisp'],
     },
@@ -326,8 +326,5 @@
     RARITIES, RARITY_ORDER, ELEMENTS, ELEMENT_KEYS, SETS, ELEMENT_TO_SET,
     SLOTS, SLOT_KEYS, CLASSES, CLASS_KEYS, LOADOUT_PRESETS, SKILLS, BIOMES, ENEMIES, BOSSES,
     MAX_PLAYERS: 4, TILE_SIZE: 16, VIEW_W: 480, VIEW_H: 270,
-    xpForLevel(level) {
-      return Math.round(70 + (level - 1) * 55 + Math.pow(level - 1, 1.45) * 18);
-    },
   };
 })(window);

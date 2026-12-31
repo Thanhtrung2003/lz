@@ -4,7 +4,7 @@
   const {
     RARITIES, RARITY_ORDER, ELEMENTS, SETS, SLOTS, SLOT_KEYS,
     CLASSES, CLASS_KEYS, LOADOUT_PRESETS, ENEMIES, BOSSES,
-    TILE_SIZE, VIEW_W, VIEW_H, MAX_PLAYERS, xpForLevel,
+    TILE_SIZE, VIEW_W, VIEW_H, MAX_PLAYERS,
   } = window.GameData;
 
   const Rules = window.RunRules;
@@ -147,7 +147,7 @@
     stage: 1,
     seed: Math.floor(Math.random() * 1e9),
     selectedTier: 'normal',
-    difficulty: { tier: 'normal', factor: 1, avgLevel: 1, avgGear: 36, playerCount: 1 },
+    difficulty: { tier: 'normal', factor: 1, avgGear: 40, playerCount: 1 },
 
     // World state
     dungeon: null,
@@ -175,7 +175,6 @@
     runKills: 0,
     runLoot: 0,
     runGold: 0,
-    runXp: 0,
 
     // Camera & timing
     camX: 0,
@@ -352,8 +351,8 @@
       log.scrollTop = log.scrollHeight;
     },
 
-    computeLocalStats() {
-      const base = Items.computePlayerStats(this.profile.classId, this.profile.level, this.profile.equipped);
+    computeLocalStats(equipped = this.profile.equipped) {
+      const base = Items.computePlayerStats(this.profile.classId, equipped);
       if (this.mode === 'playing') {
         base.atk = Math.round(base.atk * this.sealBuffs.dmgMult);
         base.speed = Math.min(165, base.speed + this.sealBuffs.speedBonus);
@@ -364,20 +363,20 @@
 
     getDifficultySummary(stage = this.stage) {
       if (Net.inRoom()) return Rules.difficulty(Net.room.tier || 'normal', stage, Net.room.players, Net.room.bots.length);
-      const stats = Items.computePlayerStats(this.profile.classId, this.profile.level, this.profile.equipped);
+      const stats = Items.computePlayerStats(this.profile.classId, this.profile.equipped);
       return Rules.difficulty(this.selectedTier, stage,
-        [{ level: this.profile.level, gearScore: stats.gearScore }], this.localBots.length);
+        [{ gearScore: stats.gearScore }], this.localBots.length);
     },
 
     pushProfileToNet() {
       if (!Net.inRoom()) return;
-      const st = Items.computePlayerStats(this.profile.classId, this.profile.level, this.profile.equipped);
+      const st = Items.computePlayerStats(this.profile.classId, this.profile.equipped);
       Net.send({
         type: 'update_profile',
         profile: {
           name: this.profile.name,
           classId: this.profile.classId,
-          level: this.profile.level,
+          atk: st.atk,
           gearScore: st.gearScore,
           element: st.activeElement,
           maxHp: st.maxHp,
@@ -440,11 +439,11 @@
           Sound.play('error');
           return;
         }
-        const st = Items.computePlayerStats(this.profile.classId, this.profile.level, this.profile.equipped);
+        const st = Items.computePlayerStats(this.profile.classId, this.profile.equipped);
         Net.send({
           type: 'create_room',
           profile: {
-            name: this.profile.name, classId: this.profile.classId, level: this.profile.level,
+            name: this.profile.name, classId: this.profile.classId, atk: st.atk,
             gearScore: st.gearScore, element: st.activeElement, maxHp: st.maxHp, maxMp: st.maxMp,
           },
         });
@@ -463,12 +462,12 @@
           this.toast('Không kết nối được máy chủ. Hãy thử lại!', 'warn');
           return;
         }
-        const st = Items.computePlayerStats(this.profile.classId, this.profile.level, this.profile.equipped);
+        const st = Items.computePlayerStats(this.profile.classId, this.profile.equipped);
         Net.send({
           type: 'join_room',
           code,
           profile: {
-            name: this.profile.name, classId: this.profile.classId, level: this.profile.level,
+            name: this.profile.name, classId: this.profile.classId, atk: st.atk,
             gearScore: st.gearScore, element: st.activeElement, maxHp: st.maxHp, maxMp: st.maxMp,
           },
         });
@@ -543,7 +542,7 @@
       });
 
       $('btnResetDemoSave').addEventListener('click', () => {
-        if (!confirm('Reset nhân vật về Lv.1 và kho đồ mặc định?')) return;
+        if (!confirm('Đặt lại nhân vật, vàng và kho đồ về mặc định?')) return;
         this.profile = Items.defaultProfile();
         Items.saveProfile(this.profile);
         this.selectedItemUid = null;
@@ -792,13 +791,13 @@
     },
 
     renderLobby() {
-      const st = Items.computePlayerStats(this.profile.classId, this.profile.level, this.profile.equipped);
+      const st = Items.computePlayerStats(this.profile.classId, this.profile.equipped);
       const cls = CLASSES[this.profile.classId];
       const el = ELEMENTS[st.activeElement] || ELEMENTS.none;
 
       $('lobbyModeBadge').textContent = Net.inRoom() ? `CO-OP (${Net.room.players.length}/4)` : 'SOLO';
       $('lobbyModeBadge').className = `badge ${Net.inRoom() ? 'coop' : ''}`;
-      $('lhLevel').textContent = this.profile.level;
+      $('lhScore').textContent = st.gearScore;
       $('lhGold').textContent = this.profile.gold;
 
       const inRoom = Net.inRoom();
@@ -887,14 +886,14 @@
       const members = [];
       if (inRoom) {
         for (const p of Net.room.players) members.push({ ...p, kind: 'player', isSelf: p.id === Net.selfId });
-        for (const b of Net.room.bots) members.push({ ...b, kind: 'bot', level: this.profile.level, element: 'none' });
+        for (const b of Net.room.bots) members.push({ ...b, kind: 'bot', element: 'none' });
       } else {
         members.push({
           id: 'self', name: this.profile.name, classId: this.profile.classId,
-          level: this.profile.level, gearScore: st.gearScore, element: st.activeElement,
+          gearScore: st.gearScore, element: st.activeElement,
           kind: 'player', isSelf: true, isHost: true,
         });
-        for (const b of this.localBots) members.push({ ...b, kind: 'bot', level: this.profile.level, element: 'none' });
+        for (const b of this.localBots) members.push({ ...b, kind: 'bot', element: 'none' });
       }
 
       for (let i = 0; i < MAX_PLAYERS; i++) {
@@ -906,7 +905,7 @@
           card.className = `squad-slot filled ${m.isSelf ? 'self' : ''}`;
           card.innerHTML = `
             <div class="sq-name" style="color:${mc.color}">${m.isHost ? '👑 ' : m.kind === 'bot' ? '🤖 ' : ''}${escapeText(m.name)}</div>
-            <div class="sq-meta">${mc.name} • Lv.${m.level || 1} • ${mel.icon} ${mel.name}</div>
+            <div class="sq-meta">${mc.name} • ${mel.icon} ${mel.name}</div>
             <div class="sq-meta">${m.kind === 'bot' ? 'Đồng đội AI' : `LC: ${m.gearScore || 0}`}</div>
           `;
         } else {
@@ -937,11 +936,18 @@
       $('statSpd').textContent = st.speed;
       $('statCrit').textContent = `${st.crit}%`;
 
-      const needXp = xpForLevel(this.profile.level);
-      $('xpLevelText').textContent = `Lv.${this.profile.level}`;
-      $('xpValText').textContent = `${this.profile.xp} / ${needXp} XP`;
-      $('gearScoreText').textContent = st.gearScore;
-      $('xpFill').style.width = `${Math.min(100, (this.profile.xp / needXp) * 100)}%`;
+      const gear = this.profile.equipped;
+      const slots = $('gearSummary');
+      slots.replaceChildren();
+      for (const slot of SLOT_KEYS) {
+        const item = gear[slot];
+        const chip = document.createElement('span');
+        const rarity = item && RARITIES[item.rarity];
+        chip.textContent = SLOTS[slot].name + ' ' + (item?.powerScore || 0);
+        chip.style.color = rarity?.bg || '#94a3b8';
+        chip.title = rarity?.name || 'Trống';
+        slots.appendChild(chip);
+      }
 
       this.renderGearPanels('equippedGrid', 'inventoryGrid', 'itemInspector', false);
       $('invCount').textContent = this.profile.inventory.length;
@@ -1039,8 +1045,21 @@
       if (selItem.stats.speed) stParts.push(`+${selItem.stats.speed} Tốc`);
       if (selItem.stats.crit) stParts.push(`+${selItem.stats.crit}% CM`);
 
+      const current = this.computeLocalStats();
+      let comparison = '';
+      if (this.selectedItemSource === 'inv') {
+        const next = this.computeLocalStats({ ...this.profile.equipped, [selItem.slot]: selItem });
+        const changes = [['maxHp', 'HP'], ['atk', 'Công'], ['def', 'Thủ'], ['maxMp', 'Mana'], ['speed', 'Tốc'], ['crit', 'CM%']]
+          .filter(([key]) => current[key] !== next[key])
+          .map(([key, label]) => {
+            const delta = next[key] - current[key];
+            const color = delta > 0 ? '#86efac' : '#fca5a5';
+            return '<span style="color:' + color + '">' + label + ' ' + (delta > 0 ? '+' : '') + delta + '</span>';
+          });
+        comparison = '<div class="ins-stats">Khi đổi món • ' + (changes.join(' · ') || 'Chỉ số giữ nguyên') + '</div>';
+      }
       const setInfo = selItem.setId && SETS[selItem.setId] ? SETS[selItem.setId] : null;
-      const setCount = setInfo ? ((this.computeLocalStats().setCounts?.[selItem.setId]) || 0) : 0;
+      const setCount = setInfo ? ((current.setCounts?.[selItem.setId]) || 0) : 0;
       insEl.style.borderColor = r.bg;
       insEl.innerHTML = `
         <div class="ins-head">
@@ -1053,6 +1072,7 @@
           <span>Lực chiến: <b>${selItem.powerScore}</b></span>
         </div>
         <div class="ins-stats">Chỉ số: ${stParts.join(' • ') || 'Không có'}</div>
+        ${comparison}
         ${setInfo ? `<div class="ins-bonus" style="color:${setInfo.color}">${setInfo.icon} ${setInfo.name} (${setCount}/4) — 2 món: ${setInfo.bonus2Label} • 4 món: ${setInfo.bonus4Label}</div>` : ''}
         <div class="ins-bonus ${classMatch ? '' : 'off'}">
           ${classMatch ? '★ Khớp Class' : `Dành riêng ${CLASSES[selItem.classTag].name}`}: ${selItem.classBonusLabel}
@@ -1135,7 +1155,7 @@
         this.localPlayer.stats = st;
         this.localPlayer.maxHp = st.maxHp;
         this.localPlayer.maxMp = st.maxMp;
-        this.localPlayer.hp = Math.max(1, Math.min(st.maxHp, Math.round(st.maxHp * hpRatio)));
+        this.localPlayer.hp = this.localPlayer.down ? 0 : Math.max(1, Math.min(st.maxHp, Math.round(st.maxHp * hpRatio)));
         this.localPlayer.mp = Math.max(0, Math.min(st.maxMp, Math.round(st.maxMp * mpRatio)));
         this.localPlayer.activeElement = st.activeElement;
         this.refreshHud();
@@ -1168,7 +1188,7 @@
 
     renderInvModal() {
       const st = this.computeLocalStats();
-      $('modalLevel').textContent = this.profile.level;
+      $('modalScore').textContent = st.gearScore;
       $('modalStatsLine').textContent = `HP: ${st.maxHp} (${st.baseHp}+${Math.max(0, st.maxHp - st.baseHp)}) • Mana: ${st.maxMp} (${st.baseMp}+${Math.max(0, st.maxMp - st.baseMp)}) • Công: ${st.atk} • Thủ: ${st.def} • Tốc: ${st.speed} • CM: ${st.crit}% • Hệ: ${ELEMENTS[st.activeElement].name}`;
       this.renderGearPanels('modalEquippedGrid', 'modalInventoryGrid', 'modalItemInspector', true);
     },
@@ -1203,7 +1223,6 @@
         this.runKills = 0;
         this.runLoot = 0;
         this.runGold = 0;
-        this.runXp = 0;
       }
 
       this.chests = this.dungeon.chestSpawns.map((cs) => ({
@@ -1215,8 +1234,8 @@
       const spawn = this.dungeon.spawnRoom;
       const offsets = [[0, 26], [-24, 18], [24, 18], [0, -28]];
 
-      const makeEntity = (id, name, classId, isLocal, isBot, slot, level, stats) => ({
-        id, name, classId, isLocal, isBot, slot, level, stats,
+      const makeEntity = (id, name, classId, isLocal, isBot, slot, stats) => ({
+        id, name, classId, isLocal, isBot, slot, stats,
         x: spawn.cx + offsets[slot % 4][0],
         y: spawn.cy + offsets[slot % 4][1],
         tx: spawn.cx + offsets[slot % 4][0],
@@ -1248,7 +1267,7 @@
         aiSkillCd: 2.5,
       });
 
-      const localStats = Items.computePlayerStats(this.profile.classId, this.profile.level, this.profile.equipped);
+      const localStats = Items.computePlayerStats(this.profile.classId, this.profile.equipped);
       if (Net.inRoom()) {
         Net.room.players.forEach((p, idx) => {
           const isMe = p.id === Net.selfId;
@@ -1256,25 +1275,25 @@
             ? localStats
             : {
                 maxHp: p.maxHp || 100, maxMp: p.maxMp || 100, baseHp: 100, baseMp: 100,
-                atk: 14 + (p.level - 1) * 2, def: 3, speed: 86, crit: 12,
-                gearScore: p.gearScore || 10, activeElement: p.element || 'none',
+                atk: p.atk || CLASSES[p.classId].baseAtk, def: 3, speed: 86, crit: 12,
+                gearScore: p.gearScore ?? 40, activeElement: p.element || 'none',
               };
-          const ent = makeEntity(p.id, p.name, p.classId, isMe, false, idx, p.level || 1, st);
+          const ent = makeEntity(p.id, p.name, p.classId, isMe, false, idx, st);
           this.players.push(ent);
           if (isMe) this.localPlayer = ent;
         });
         Net.room.bots.forEach((b, i) => {
           const idx = Net.room.players.length + i;
-          const st = this.makeBotStats(b.classId, this.difficulty.avgLevel);
-          this.players.push(makeEntity(b.id, b.name, b.classId, false, true, idx, Math.round(this.difficulty.avgLevel), st));
+          const st = Items.makeBotStats(b.classId, this.difficulty.avgGear);
+          this.players.push(makeEntity(b.id, b.name, b.classId, false, true, idx, st));
         });
       } else {
-        const me = makeEntity('self', this.profile.name, this.profile.classId, true, false, 0, this.profile.level, localStats);
+        const me = makeEntity('self', this.profile.name, this.profile.classId, true, false, 0, localStats);
         this.players.push(me);
         this.localPlayer = me;
         this.localBots.forEach((b, i) => {
-          const st = this.makeBotStats(b.classId, this.profile.level);
-          this.players.push(makeEntity(b.id, b.name, b.classId, false, true, i + 1, this.profile.level, st));
+          const st = Items.makeBotStats(b.classId, this.difficulty.avgGear);
+          this.players.push(makeEntity(b.id, b.name, b.classId, false, true, i + 1, st));
         });
       }
 
@@ -1326,19 +1345,6 @@
 
     objectiveText() {
       return this.objectiveSteps().map(step => step.text).join(' • ') || 'Đang gọi trùm…';
-    },
-
-    makeBotStats(classId, level) {
-      const cls = CLASSES[classId] || CLASSES.knight;
-      return {
-        maxHp: Math.round((cls.baseHp + (level - 1) * 10) * 1.1),
-        maxMp: cls.baseMp + (level - 1) * 8,
-        atk: Math.round((cls.baseAtk + (level - 1) * 2) * 0.85),
-        def: cls.baseDef + 2,
-        speed: cls.baseSpeed - 4,
-        crit: cls.baseCrit,
-        activeElement: 'none',
-      };
     },
 
     // ---------------- Combat & Effects ----------------
@@ -1407,7 +1413,7 @@
         this.orbs.push({ x: b.x, y: b.y, kind: Math.random() < 0.5 ? 'hp' : 'mp', val: 14, life: 18 });
       } else if (roll < 0.72) {
         const g = 3 + Math.floor(Math.random() * 5) + this.stage;
-        this.grantXpAndGold(2, g);
+        this.grantGold(g);
         this.addText(b.x, b.y - 6, `+${g}g`, '#fde047');
       }
     },
@@ -1561,7 +1567,7 @@
         this.stageKills++;
         if (Net.inRoom()) Net.relay('hunt_progress', { count: this.stageKills });
       }
-      this.grantXpAndGold(e.xp || 15, e.gold || 6);
+      this.grantGold(e.gold || 6);
 
       if (Math.random() < (e.isBoss ? 1 : 0.36)) {
         const orbKind = Math.random() < 0.55 ? 'mp' : 'hp';
@@ -1593,32 +1599,9 @@
       }
     },
 
-    grantXpAndGold(xp, gold) {
-      this.profile.xp += xp;
+    grantGold(gold) {
       this.profile.gold += gold;
-      this.runXp += xp;
       this.runGold += gold;
-      let leveled = false;
-      while (this.profile.xp >= xpForLevel(this.profile.level)) {
-        this.profile.xp -= xpForLevel(this.profile.level);
-        this.profile.level += 1;
-        leveled = true;
-      }
-      if (leveled) {
-        Sound.play('levelup');
-        this.toast(`⬆ LÊN CẤP Lv.${this.profile.level}! Chỉ số nhân vật đã tăng!`, 'gold');
-        if (this.localPlayer) {
-          const st = this.computeLocalStats();
-          this.localPlayer.level = this.profile.level;
-          this.localPlayer.stats = st;
-          this.localPlayer.maxHp = st.maxHp;
-          this.localPlayer.maxMp = st.maxMp;
-          this.localPlayer.hp = st.maxHp;
-          this.localPlayer.mp = st.maxMp;
-          this.spawnBurst(this.localPlayer.x, this.localPlayer.y, '#fde047', 22);
-        }
-        this.pushProfileToNet();
-      }
       Items.saveProfile(this.profile);
     },
 
@@ -1663,7 +1646,6 @@
           cd: 0.7 + Math.random() * 1.1,
           projColor: tpl.projColor || '#f87171',
           color: tpl.color,
-          xp: Math.round(tpl.xp * (0.9 + this.stage * 0.15)),
           gold: Math.round(tpl.gold * (0.9 + this.stage * 0.15)),
           flash: 0,
           primeElement: null, primeTimer: 0,
@@ -1703,7 +1685,6 @@
         color: tpl.color,
         accent: tpl.accent,
         element: tpl.element,
-        xp: Math.round(tpl.xp * (0.95 + this.stage * 0.2)),
         gold: Math.round(tpl.gold * (0.95 + this.stage * 0.2)),
         flash: 0,
         stagger: 0, ccImmuneTimer: 0, enraged: false,
@@ -1723,10 +1704,10 @@
     },
 
     applySealReward(seal, isHostSide = true) {
-      Sound.play('levelup');
+      Sound.play('seal');
       this.addRingEffect(seal.x, seal.y, 70, ELEMENTS[seal.element].color, 0.5);
       this.spawnBurst(seal.x, seal.y, ELEMENTS[seal.element].color, 20);
-      this.grantXpAndGold(45 + this.stage * 15, 22 + this.stage * 8);
+      this.grantGold(22 + this.stage * 8);
 
       // Apply squad stage buff!
       if (seal.buffName.includes('Sát thương')) this.sealBuffs.dmgMult += 0.15;
@@ -1824,12 +1805,12 @@
       $('endSubtitle').textContent = finished
         ? 'Hoàn thành 4 màn ở độ khó ' + Rules.tiers[this.difficulty.tier].name + '!' : victory
         ? `Cánh cổng sang Màn ${this.stage + 1} (${window.GameData.BIOMES[this.stage % window.GameData.BIOMES.length].name}) đã mở!`
-        : 'Đừng lo — toàn bộ XP, vàng và trang bị đã nhặt vẫn được lưu lại!';
+        : 'Đừng lo — toàn bộ vàng và trang bị đã nhặt vẫn được lưu lại!';
       $('endStats').innerHTML = `
         <div>Quái đã hạ: <b>${this.runKills}</b></div>
         <div>Trang bị nhặt: <b>${this.runLoot}</b></div>
         <div>Vàng thu được: <b>+${this.runGold}</b></div>
-        <div>XP thu được: <b>+${this.runXp}</b></div>
+        <div>Lực chiến trang bị: <b>${this.localPlayer.stats.gearScore}</b></div>
       `;
       $('btnEndNext').classList.toggle('hidden', finished || !victory || !Net.isHost());
     },
@@ -1841,6 +1822,8 @@
       peer.aimAngle = data.aimAngle;
       peer.hp = data.hp;
       peer.maxHp = data.maxHp;
+      if (Number.isFinite(data.atk)) peer.stats.atk = data.atk;
+      if (Number.isFinite(data.gearScore)) peer.stats.gearScore = data.gearScore;
       peer.mp = data.mp;
       peer.maxMp = data.maxMp;
       peer.down = data.down;
@@ -1853,6 +1836,7 @@
     playerState(p) {
       return {
         id: p.id, x: p.x, y: p.y, aimAngle: p.aimAngle,
+        atk: p.stats.atk, gearScore: p.stats.gearScore,
         hp: p.hp, maxHp: p.maxHp, mp: p.mp, maxMp: p.maxMp,
         down: p.down, shieldTimer: p.shieldTimer, element: p.activeElement, moving: p.moving,
       };
@@ -1930,7 +1914,7 @@
     renderHeroPreview() {
       const ctx = this.previewCtx;
       ctx.clearRect(0, 0, 48, 48);
-      const st = Items.computePlayerStats(this.profile.classId, this.profile.level, this.profile.equipped);
+      const st = Items.computePlayerStats(this.profile.classId, this.profile.equipped);
       const el = ELEMENTS[st.activeElement] || ELEMENTS.none;
       if (st.activeElement !== 'none' || st.awakenedSet) {
         ctx.fillStyle = (st.awakenedSet ? st.awakenedSet.def.color : el.color) + '44';
@@ -2424,7 +2408,7 @@
                     dmg: Math.max(4, Math.round(tpl.dmg * (0.85 + diffMult * 0.22))),
                     speed: tpl.speed, ai: tpl.ai, range: tpl.range || 120, cdBase: tpl.cd || 2.2, cd: 1.0,
                     projColor: tpl.projColor || '#f87171', color: tpl.color,
-                    xp: tpl.xp, gold: tpl.gold, flash: 0, primeElement: null, primeTimer: 0,
+                    gold: tpl.gold, flash: 0, primeElement: null, primeTimer: 0,
                     burnTimer: 0, burnDmg: 0, slowTimer: 0, freezeTimer: 0, stunTimer: 0, poisonTimer: 0, poisonDmg: 0, rootTimer: 0, dotTick: 0,
                   });
                 }
@@ -2646,7 +2630,7 @@
 
       $('hudClassIcon').textContent = cls.weaponType === 'sword' ? '⚔' : cls.weaponType === 'axe' ? '🪓' : cls.weaponType === 'bow' ? '🏹' : '🪄';
       $('hudPlayerName').textContent = p.name;
-      $('hudLevel').textContent = this.profile.level;
+      $('hudScore').textContent = p.stats.gearScore;
       $('hudGold').textContent = this.profile.gold;
 
       $('hudHpFill').style.width = `${Math.max(0, (p.hp / p.maxHp) * 100)}%`;

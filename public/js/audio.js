@@ -127,7 +127,7 @@
         case 'equip':
           this.tone(420, 0.07, 'square', 560, 0.25);
           break;
-        case 'levelup':
+        case 'seal':
           [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.22, 'square', f, 0.32, i * 0.09));
           break;
         case 'door':

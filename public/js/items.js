@@ -69,195 +69,109 @@
       }
     }
 
-    const scale = (global.RunRules.tiers[tier].power + (stage - 1) * 0.26) * rar.powerMult;
-    const stats = { hp: 0, mp: 0, atk: 0, def: 0, speed: 0, crit: 0 };
-    let weaponType = null;
-
-    if (chosenSlot === 'weapon') {
-      weaponType = CLASSES[chosenClass].weaponType;
-      stats.atk = Math.max(3, Math.round((5.5 + rng() * 2.5) * scale));
-      if (chosenClass === 'mage') stats.mp = Math.round((8 + rng() * 6) * scale);
-      if (chosenClass === 'warrior') stats.hp = Math.round((6 + rng() * 6) * scale);
-      if (chosenClass === 'ranger') stats.crit = Math.min(25, Math.round((3 + rng() * 3) * rar.powerMult));
-      if (chosenClass === 'knight') stats.def = Math.round((1 + rng() * 1.5) * rar.powerMult);
-    } else if (chosenSlot === 'armor') {
-      if (chosenClass === 'knight') {
-        stats.hp = Math.round((24 + rng() * 10) * scale);
-        stats.def = Math.round((3.2 + rng() * 1.5) * scale);
-      } else if (chosenClass === 'mage') {
-        stats.mp = Math.round((26 + rng() * 12) * scale);
-        stats.hp = Math.round((10 + rng() * 6) * scale);
-        stats.atk = Math.round((2.2 + rng() * 1.8) * scale);
-      } else if (chosenClass === 'warrior') {
-        stats.hp = Math.round((18 + rng() * 9) * scale);
-        stats.atk = Math.round((2.6 + rng() * 1.8) * scale);
-      } else {
-        stats.hp = Math.round((12 + rng() * 8) * scale);
-        stats.speed = Math.round((4 + rng() * 3) * rar.powerMult);
-        stats.crit = Math.round((3 + rng() * 2) * rar.powerMult);
-      }
-    } else if (chosenSlot === 'helmet') {
-      if (chosenClass === 'mage') {
-        stats.mp = Math.round((16 + rng() * 8) * scale);
-        stats.crit = Math.round((2 + rng() * 2) * rar.powerMult);
-      } else if (chosenClass === 'knight') {
-        stats.hp = Math.round((14 + rng() * 8) * scale);
-        stats.def = Math.round((2 + rng() * 1.2) * scale);
-      } else if (chosenClass === 'warrior') {
-        stats.hp = Math.round((10 + rng() * 7) * scale);
-        stats.atk = Math.round((2.5 + rng() * 1.5) * scale);
-      } else {
-        stats.crit = Math.round((4 + rng() * 3) * rar.powerMult);
-        stats.atk = Math.round((2 + rng() * 1.2) * scale);
-      }
-    } else if (chosenSlot === 'boots') {
-      stats.speed = Math.min(28, Math.round((4.5 + rng() * 3.5) * rar.powerMult));
-      if (chosenClass === 'ranger') {
-        stats.speed = Math.min(34, Math.round(stats.speed * 1.35));
-        stats.crit = Math.round((2 + rng() * 2) * rar.powerMult);
-      } else if (chosenClass === 'mage') {
-        stats.mp = Math.round((10 + rng() * 6) * scale);
-      } else if (chosenClass === 'knight') {
-        stats.def = Math.round((1.5 + rng() * 1) * rar.powerMult);
-        stats.hp = Math.round((8 + rng() * 5) * scale);
-      } else {
-        stats.atk = Math.round((1.5 + rng() * 1.5) * scale);
-      }
-    }
-
-    // Class-matching special bonus description
-    const classBonus = {};
-    let classBonusLabel = '';
-    if (chosenClass === 'knight') {
-      classBonus.hp = Math.max(8, Math.round(10 * rar.powerMult));
-      classBonus.def = Math.max(1, Math.round(1.5 * rar.powerMult));
-      classBonusLabel = `+${classBonus.hp} HP, +${classBonus.def} Thủ`;
-    } else if (chosenClass === 'warrior') {
-      classBonus.atk = Math.max(2, Math.round(3 * rar.powerMult));
-      classBonus.hp = Math.max(6, Math.round(7 * rar.powerMult));
-      classBonusLabel = `+${classBonus.atk} Công, +${classBonus.hp} HP`;
-    } else if (chosenClass === 'ranger') {
-      classBonus.crit = Math.max(3, Math.round(4 * rar.powerMult));
-      classBonus.speed = Math.max(3, Math.round(4 * rar.powerMult));
-      classBonusLabel = `+${classBonus.crit}% Chí mạng, +${classBonus.speed} Tốc`;
-    } else {
-      classBonus.mp = Math.max(10, Math.round(14 * rar.powerMult));
-      classBonus.atk = Math.max(2, Math.round(2.5 * rar.powerMult));
-      classBonusLabel = `+${classBonus.mp} Mana, +${classBonus.atk} Phép`;
-    }
-
+    const weaponType = chosenSlot === 'weapon' ? CLASSES[chosenClass].weaponType : null;
     const baseNames = chosenSlot === 'weapon' ? NAME_PARTS.weapon[weaponType] : NAME_PARTS[chosenSlot][chosenClass];
     const baseName = baseNames[Math.min(baseNames.length - 1, Math.floor(rng() * (rar.order >= 2 ? baseNames.length : Math.min(2, baseNames.length))))];
     const elemSuffix = chosenElement !== 'none' ? ` hệ ${ELEMENT_SUFFIX[chosenElement]}` : '';
     const rarityPrefix = chosenRarity === 'legendary' ? '★ ' : chosenRarity === 'epic' ? '✦ ' : '';
     const name = `${rarityPrefix}${baseName}${elemSuffix}`;
 
-    const powerScore = Math.round(
-      stats.atk * 2.2 + stats.def * 2.5 + stats.hp * 0.35 + stats.mp * 0.3 + stats.speed * 0.7 + stats.crit * 1.1 + rar.order * 6
-    );
-
-    const sellValue = Math.max(5, Math.round(powerScore * 1.4));
-
-    const setId = ELEMENT_TO_SET[chosenElement] || 'royal';
-    return {
+    return balanceItem({
       uid: `it_${++itemCounter}_${Math.floor(rng() * 999)}`,
-      name,
-      slot: chosenSlot,
-      weaponType,
-      rarity: chosenRarity,
-      classTag: chosenClass,
-      element: chosenElement,
-      setId,
-      powerScore,
-      sellValue,
-      stats,
-      classBonus,
-      classBonusLabel,
+      name, slot: chosenSlot, weaponType, rarity: chosenRarity, classTag: chosenClass,
+      element: chosenElement, setId: ELEMENT_TO_SET[chosenElement] || 'royal',
+    });
+  }
+
+  // Every slot contributes HP and attack. Utility stats grow more slowly.
+  const slotBase = {
+    weapon: { hp: 8, atk: 8 },
+    armor:  { hp: 24, atk: 2 },
+    helmet: { hp: 12, atk: 2 },
+    boots:  { hp: 8, atk: 2 },
+  };
+
+  // The same rules apply to drops, starting gear and items from older saves.
+  function balanceItem(item, defaultPreset = 'standard') {
+    const rarity = RARITIES[item.rarity];
+    const scale = rarity.score / RARITIES.common.score;
+    const rank = rarity.order;
+    const base = slotBase[item.slot];
+    const stats = {
+      hp: Math.round(base.hp * scale), atk: Math.round(base.atk * scale),
+      def: 0, mp: 0, speed: 0, crit: 0,
     };
+    if (item.slot === 'armor') stats.def = 2 + rank * 2;
+    if (item.slot === 'helmet') {
+      stats.mp = 8 + rank * 6;
+      stats.crit = 2 + rank;
+    }
+    if (item.slot === 'boots') stats.speed = 4 + rank * 3;
+    if (item.slot === 'weapon') {
+      if (item.classTag === 'knight') stats.def = 1 + rank;
+      if (item.classTag === 'warrior') stats.crit = 2 + rank;
+      if (item.classTag === 'ranger') stats.speed = 2 + rank;
+      if (item.classTag === 'mage') stats.mp = 6 + rank * 4;
+    }
+
+    const starter = item.uid?.startsWith?.('start_');
+    if (starter) {
+      const preset = LOADOUT_PRESETS.find(p => p.id === (item.presetId || defaultPreset)) || LOADOUT_PRESETS[0];
+      item.presetId = preset.id;
+      const keys = { weapon: ['atk', 'crit'], armor: ['hp', 'mp', 'def'], boots: ['speed'], helmet: [] };
+      for (const key of keys[item.slot]) stats[key] += preset.bonuses[key] || 0;
+    }
+
+    const bonuses = {
+      knight: { hp: 4 + rank * 3, def: 1 + Math.floor(rank / 2) },
+      warrior: { atk: 1 + rank, hp: 2 + rank * 2 },
+      ranger: { crit: 2 + rank, speed: 1 + rank },
+      mage: { mp: 5 + rank * 4, atk: 1 + Math.floor(rank / 2) },
+    };
+    const classBonus = bonuses[item.classTag];
+    const names = { hp: ' HP', mp: ' Mana', atk: ' Công', def: ' Thủ', crit: '% Chí mạng', speed: ' Tốc' };
+    const classBonusLabel = Object.entries(classBonus).map(([k, n]) => '+' + n + names[k]).join(', ');
+    delete item.requiredLevel;
+    return Object.assign(item, {
+      stats, classBonus, classBonusLabel, powerScore: rarity.score,
+      sellValue: starter ? (['weapon', 'armor'].includes(item.slot) ? 5 : 4) : rarity.score * 2,
+    });
   }
 
   function makeStarterGear(classId, presetId = 'standard') {
     const cls = CLASSES[classId] || CLASSES.knight;
-    const preset = LOADOUT_PRESETS.find((p) => p.id === presetId) || LOADOUT_PRESETS[0];
-    const equipped = {
-      weapon: {
-        uid: `start_w_${classId}`,
-        name: cls.starterWeaponName,
-        slot: 'weapon',
-        weaponType: cls.weaponType,
-        rarity: 'common',
-        classTag: classId,
-        element: 'none',
-        setId: 'royal',
-        powerScore: 10,
-        sellValue: 5,
-        stats: { hp: 0, mp: 0, atk: 4 + (preset.bonuses.atk || 0), def: 0, speed: 0, crit: preset.bonuses.crit || 0 },
-        classBonus: classId === 'mage' ? { mp: 8 } : classId === 'warrior' ? { atk: 2 } : classId === 'ranger' ? { crit: 3 } : { def: 1 },
-        classBonusLabel: classId === 'mage' ? '+8 Mana' : classId === 'warrior' ? '+2 Công' : classId === 'ranger' ? '+3% Chí mạng' : '+1 Thủ',
-      },
-      armor: {
-        uid: `start_a_${classId}`,
-        name: cls.starterArmorName,
-        slot: 'armor',
-        weaponType: null,
-        rarity: 'common',
-        classTag: classId,
-        element: 'none',
-        setId: 'royal',
-        powerScore: 10,
-        sellValue: 5,
-        stats: {
-          hp: (classId === 'knight' ? 12 : 4) + (preset.bonuses.hp || 0),
-          mp: (classId === 'mage' ? 12 : 0) + (preset.bonuses.mp || 0),
-          atk: 0,
-          def: 1 + (preset.bonuses.def || 0),
-          speed: 0,
-          crit: 0,
-        },
-        classBonus: classId === 'knight' ? { hp: 8 } : classId === 'mage' ? { mp: 10 } : classId === 'warrior' ? { hp: 5 } : { speed: 3 },
-        classBonusLabel: classId === 'knight' ? '+8 HP' : classId === 'mage' ? '+10 Mana' : classId === 'warrior' ? '+5 HP' : '+3 Tốc',
-      },
-      helmet: {
-        uid: `start_h_${classId}`,
-        name: cls.starterHelmetName,
-        slot: 'helmet',
-        weaponType: null,
-        rarity: 'common',
-        classTag: classId,
-        element: 'none',
-        setId: 'royal',
-        powerScore: 8,
-        sellValue: 4,
-        stats: { hp: classId === 'knight' || classId === 'warrior' ? 6 : 0, mp: classId === 'mage' ? 8 : 0, atk: 1, def: 1, speed: 0, crit: classId === 'ranger' ? 3 : 0 },
-        classBonus: { atk: 1 },
-        classBonusLabel: '+1 Công',
-      },
-      boots: {
-        uid: `start_b_${classId}`,
-        name: cls.starterBootsName,
-        slot: 'boots',
-        weaponType: null,
-        rarity: 'common',
-        classTag: classId,
-        element: 'none',
-        setId: 'royal',
-        powerScore: 8,
-        sellValue: 4,
-        stats: { hp: 0, mp: 0, atk: 0, def: 0, speed: Math.max(0, 4 + (preset.bonuses.speed || 0)), crit: 0 },
-        classBonus: { speed: 2 },
-        classBonusLabel: '+2 Tốc',
-      },
-    };
+    const equipped = {};
+    for (const slot of SLOT_KEYS) {
+      const title = slot[0].toUpperCase() + slot.slice(1);
+      equipped[slot] = balanceItem({
+        uid: 'start_' + slot[0] + '_' + cls.id + '_' + (++itemCounter),
+        name: cls['starter' + title + 'Name'], slot, presetId,
+        weaponType: slot === 'weapon' ? cls.weaponType : null,
+        rarity: 'common', classTag: cls.id, element: 'none', setId: 'royal',
+      });
+    }
     return equipped;
   }
 
-  function computePlayerStats(classId, level, equipped) {
+  function makeBotStats(classId, partyScore) {
+    const score = partyScore / SLOT_KEYS.length;
+    const rarity = RARITY_ORDER.reduce((best, id) =>
+      Math.abs(RARITIES[id].score - score) < Math.abs(RARITIES[best].score - score) ? id : best);
+    const equipped = {};
+    for (const slot of SLOT_KEYS) {
+      equipped[slot] = balanceItem({ uid: 'bot_' + slot, slot, rarity, classTag: classId, element: 'none' });
+    }
+    const stats = computePlayerStats(classId, equipped);
+    stats.atk = Math.round(stats.atk * 0.85);
+    return stats;
+  }
+
+  function computePlayerStats(classId, equipped) {
     const cls = CLASSES[classId] || CLASSES.knight;
-    // Start base 100 HP & 100 Mana at level 1 (small growth per level)
-    let maxHp = cls.baseHp + (level - 1) * 10;
-    let maxMp = cls.baseMp + (level - 1) * 8;
-    let atk = cls.baseAtk + (level - 1) * 2;
-    let def = cls.baseDef + Math.floor((level - 1) * 0.6);
+    let maxHp = cls.baseHp;
+    let maxMp = cls.baseMp;
+    let atk = cls.baseAtk;
+    let def = cls.baseDef;
     let speed = cls.baseSpeed;
     let crit = cls.baseCrit;
     let gearScore = 0;
@@ -366,7 +280,6 @@
   function defaultProfile() {
     const startClass = 'knight';
     const equipped = makeStarterGear(startClass, 'standard');
-    // Give player 1 extra Lv.1 Uncommon elemental weapon in inventory so they can try elemental skill evolution right away in Lobby!
     const fireSword = generateItem({ rarity: 'uncommon', slot: 'weapon', classTag: startClass, element: 'fire' });
     fireSword.name = 'Kiếm Hỏa Long (Set)';
     const fireHelm = generateItem({ rarity: 'uncommon', slot: 'helmet', classTag: startClass, element: 'fire' });
@@ -379,8 +292,6 @@
       name: 'Hiệp Sĩ',
       classId: startClass,
       presetId: 'standard',
-      level: 1,
-      xp: 0,
       gold: 30,
       highestStage: 1,
       equipped,
@@ -395,10 +306,16 @@
       const parsed = JSON.parse(raw);
       if (!parsed || typeof parsed !== 'object' || !parsed.equipped) return defaultProfile();
       if (!CLASSES[parsed.classId]) parsed.classId = 'knight';
-      parsed.level = Math.max(1, Number(parsed.level) || 1);
-      parsed.xp = Math.max(0, Number(parsed.xp) || 0);
+      delete parsed.level;
+      delete parsed.xp;
       parsed.gold = Math.max(0, Number(parsed.gold) || 0);
       parsed.inventory = Array.isArray(parsed.inventory) ? parsed.inventory : [];
+      for (const item of [...Object.values(parsed.equipped), ...parsed.inventory]) {
+        if (item && RARITIES[item.rarity] && slotBase[item.slot] && CLASSES[item.classTag]) {
+          balanceItem(item, parsed.presetId);
+        }
+      }
+      if (JSON.stringify(parsed) !== raw) saveProfile(parsed);
       return parsed;
     } catch (_) {
       return defaultProfile();
@@ -415,6 +332,7 @@
     rollRarity,
     generateItem,
     makeStarterGear,
+    makeBotStats,
     computePlayerStats,
     defaultProfile,
     loadProfile,

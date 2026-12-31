@@ -113,6 +113,18 @@ Tỉ lệ tính cho từng món từ rương và trùm. Mỗi rương cho một 
   - Xanh dương (Hiếm) — Rương Xanh Dương
   - Tím (Siêu Hiếm) — Rương Tím
   - Đỏ (Huyền Thoại) — Rương Đỏ
-- **Trang bị không yêu cầu cấp.** Có thể mặc ngay cả đồ đã lưu từ các bản cũ. Cấp nhân vật vẫn tăng chỉ số. Sức mạnh món mới phụ thuộc độ khó, màn và phẩm chất.
+- **Phát triển bằng trang bị.** Nhân vật có chỉ số gốc cố định. Vũ khí thiên về Công, giáp thiên về HP và Thủ, mũ tăng Mana và Chí mạng, giày tăng Tốc. Mỗi món đều tăng cả HP và Công. Có thể xem trước mức thay đổi khi chọn một món trong kho, bao gồm thưởng lớp và bộ.
 - **Biến đổi chiêu thức theo 4 thuộc tính:** Lửa, Nước, Đất, Cây. Khi mặc trang bị có thuộc tính (từ phẩm chất Khá trở lên), cả 2 chiêu khởi đầu sẽ đổi tên, màu sắc, hiệu ứng (đốt cháy, đóng băng/làm chậm, choáng/khiên đá, độc/trói chân).
-- **Hầm ngục ngẫu nhiên & độ khó động:** Mỗi màn sinh 1 dungeon mới theo 4 chủ đề (Hầm Mộ Đá Cổ, Rừng Độc Cổ Đại, Lò Rèn Dung Nham, Tháp Hắc Ám), quái và trùm thay đổi, độ khó điều chỉnh theo Level, sức mạnh trang bị và số người chơi.
+- **Hầm ngục ngẫu nhiên.** Sức mạnh quái và trùm phụ thuộc độ khó, màn và số thành viên. Độ khó quyết định tỉ lệ rơi. Chỉ số cơ bản của cùng một loại đồ và phẩm chất được giữ nguyên giữa các màn.
+
+### Lực chiến và chỉ số trang bị
+
+| Phẩm chất | Lực chiến mỗi món | Tổng 4 món | HP cộng từ 4 món | Công cộng từ 4 món |
+|---|---:|---:|---:|---:|
+| Thường | 10 | 40 | 52 | 14 |
+| Khá | 16 | 64 | 83 | 22 |
+| Hiếm | 25 | 100 | 130 | 35 |
+| Siêu Hiếm | 38 | 152 | 197 | 54 |
+| Huyền Thoại | 55 | 220 | 286 | 77 |
+
+Các cột HP và Công chỉ tính chỉ số cơ bản của bốn món cùng phẩm chất. Chỉ số thực tế còn có thưởng lớp, bộ khởi đầu, bộ nguyên tố và hiệu ứng trong trận. Đồ đã lưu được tính lại khi mở game, giữ tên, phẩm chất, nguyên tố và vị trí trong kho. Vàng và tiến độ màn được giữ nguyên.

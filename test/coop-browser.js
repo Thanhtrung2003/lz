@@ -38,6 +38,20 @@ async function test() {
     }));
     await a.click('#btnStartDungeon');
     await both(page => page.waitForFunction(() => Game.mode === 'playing'));
+    // A gear change must update the guest without restarting the stage.
+    await a.click('#btnHudInv');
+    await a.locator('#modalInventoryGrid .item-tile').first().click();
+    await a.click('#modalItemInspector .primary');
+    await a.click('#btnCloseInvModal');
+    const upgraded = await a.evaluate(() => {
+      const p = Game.localPlayer;
+      return { id: p.id, hp: p.maxHp, atk: p.stats.atk, score: p.stats.gearScore };
+    });
+    assert.equal(upgraded.score, 46);
+    await b.waitForFunction(({ id, hp, atk, score }) => {
+      const peer = Game.players.find(p => p.id === id);
+      return peer.maxHp === hp && peer.stats.atk === atk && peer.stats.gearScore === score;
+    }, upgraded);
     const snapshot = () => both(page => page.evaluate(() => ({
       self: Net.selfId, host: Net.room.hostId, seed: Game.seed, ...stats,
       players: Game.players.map(p => [p.id, Math.round(p.x), Math.round(p.y)])
