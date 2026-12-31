@@ -7,12 +7,14 @@
     "start": "node server.js",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "test": "node test/run-rules.test.js"
+    "test": "node --test test/*.test.js",
+    "test:coop": "node test/coop-browser.js"
   },
   "engines": {
     "node": ">=18.0.0"
   },
   "devDependencies": {
+    "playwright-core": "1.57.0",
     "wrangler": "4.60.0"
   }
 }

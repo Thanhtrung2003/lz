@@ -4,7 +4,7 @@ const RunRules = require('./public/js/run-rules.js');
 const MAX_PLAYERS = 4;
 
 // One hub per local server or Cloudflare Durable Object.
-function createHub(inviteOnly, randomIndex) {
+function createHub(inviteOnly, randomIndex, newKey = () => crypto.randomUUID()) {
   const ROOM_CODE_LENGTH = inviteOnly ? 8 : 4;
   const rooms = new Map(); // code -> Room
   const clients = new Map(); // id -> Client
@@ -60,6 +60,7 @@ function createHub(inviteOnly, randomIndex) {
         ready: p.ready,
         slot: p.slot,
         isHost: p.id === room.hostId,
+        offline: p.closed,
       })),
     };
   }
@@ -106,22 +107,65 @@ function createHub(inviteOnly, randomIndex) {
       return;
     }
 
+    const lostHost = room.hostId === client.id && room.state === 'playing';
     if (room.hostId === client.id) {
       room.hostId = room.players[0].id;
     }
+    // Enemy AI and the authoritative run live on the host, not on guests.
+    if (lostHost) {
+      room.state = 'lobby';
+      room.stage = 1;
+      room.difficulty = null;
+    }
     assignSlots(room);
-    broadcastRoom(room, { type: 'room_update', room: serializeRoom(room), leftId: client.id });
+    broadcastRoom(room, { type: lostHost ? 'returned_lobby' : 'room_update', room: serializeRoom(room), leftId: client.id });
     broadcastRoomsList();
   }
 
   function cleanupClient(client) {
     if (client.closed) return;
     client.closed = true;
-    leaveCurrentRoom(client);
     clients.delete(client.id);
+    const room = rooms.get(client.roomCode);
+    if (room?.state === 'playing' && client.resumeKey) {
+      client.expiry = setTimeout(() => leaveCurrentRoom(client), 25000);
+      broadcastRoom(room, { type: 'room_update', room: serializeRoom(room) });
+    } else {
+      leaveCurrentRoom(client);
+    }
     try {
       client.close();
     } catch (_) {}
+  }
+
+  function confirmJoin(client, room) {
+    client.resumeKey = newKey();
+    sendJson(client, {
+      type: 'room_joined', selfId: client.id, resumeKey: client.resumeKey, room: serializeRoom(room),
+    });
+  }
+
+  function resumePlayer(client, msg) {
+    const room = rooms.get(msg.code);
+    const previous = room?.players.find(p => p.resumeKey && p.resumeKey === msg.resumeKey);
+    if (client.roomCode || !previous) {
+      return sendJson(client, { type: 'resume_failed' });
+    }
+    // The old transport may still be half-open. Make late close events harmless.
+    clearTimeout(previous.expiry);
+    previous.closed = true;
+    clients.delete(previous.id);
+    clients.delete(client.id);
+    client.id = previous.id;
+    client.roomCode = room.code;
+    client.resumeKey = previous.resumeKey;
+    client.slot = previous.slot;
+    sanitizeProfile(previous, client);
+    room.players[room.players.indexOf(previous)] = client;
+    clients.set(client.id, client);
+    try { previous.close(); } catch {}
+    sendJson(client, { type: 'room_resumed', selfId: client.id, room: serializeRoom(room) });
+    broadcastRoom(room, { type: 'room_update', room: serializeRoom(room) }, client.id);
   }
 
   function sanitizeProfile(data, client) {
@@ -172,9 +216,13 @@ function createHub(inviteOnly, randomIndex) {
   }
 
   function handleMessage(client, msg) {
-    if (!msg || typeof msg.type !== 'string') return;
+    if (client.closed || !msg || typeof msg.type !== 'string') return;
 
     switch (msg.type) {
+      case 'ping':
+        return sendJson(client, { type: 'pong' });
+      case 'resume_room':
+        return resumePlayer(client, msg);
       case 'create_room': {
         leaveCurrentRoom(client);
         sanitizeProfile(msg.profile || {}, client);
@@ -194,7 +242,7 @@ function createHub(inviteOnly, randomIndex) {
         };
         rooms.set(code, room);
         client.roomCode = code;
-        sendJson(client, { type: 'room_joined', selfId: client.id, room: serializeRoom(room) });
+        confirmJoin(client, room);
         broadcastRoomsList();
         break;
       }
@@ -221,7 +269,7 @@ function createHub(inviteOnly, randomIndex) {
         room.players.push(client);
         assignSlots(room);
         client.roomCode = code;
-        sendJson(client, { type: 'room_joined', selfId: client.id, room: serializeRoom(room) });
+        confirmJoin(client, room);
         broadcastRoom(room, { type: 'room_update', room: serializeRoom(room) }, client.id);
         broadcastRoomsList();
         break;
@@ -308,9 +356,11 @@ function createHub(inviteOnly, randomIndex) {
 
       case 'relay': {
         const room = rooms.get(client.roomCode);
-        if (!room) return;
+        if (!room || room.state !== 'playing') return;
+        if (msg.seed !== undefined && msg.seed !== room.seed) return;
         broadcastRoom(room, {
           type: 'relay',
+          seed: room.seed,
           fromId: client.id,
           event: msg.event,
           data: msg.data,

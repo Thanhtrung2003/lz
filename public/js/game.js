@@ -573,10 +573,14 @@
       });
       $('btnHudInv').addEventListener('click', () => this.toggleInvModal());
       $('btnCloseInvModal').addEventListener('click', () => this.toggleInvModal(false));
-      $('btnHudLobby').addEventListener('click', () => {
+      const backToLobby = () => {
         if (Net.inRoom() && Net.isHost()) Net.send({ type: 'return_lobby' });
-        else this.showScreen('lobby');
-      });
+        else {
+          if (Net.inRoom()) Net.send({ type: 'leave_room' });
+          this.showScreen('lobby');
+        }
+      };
+      $('btnHudLobby').addEventListener('click', backToLobby);
 
       $('btnEndNext').addEventListener('click', () => {
         if (this.stage >= Rules.stages || !this.bossDefeated) return;
@@ -600,14 +604,16 @@
           this.startRun(this.stage, this.seed, this.difficulty);
         }
       });
-      $('btnEndLobby').addEventListener('click', () => {
-        if (Net.inRoom() && Net.isHost()) Net.send({ type: 'return_lobby' });
-        else this.showScreen('lobby');
-      });
+      $('btnEndLobby').addEventListener('click', backToLobby);
     },
 
     bindInput() {
+      window.addEventListener('blur', () => {
+        this.keys = {};
+        this.mouseDown = false;
+      });
       window.addEventListener('keydown', (e) => {
+        if (Net.paused()) return;
         if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
         const k = e.key.toLowerCase();
         this.keys[k] = true;
@@ -641,7 +647,7 @@
       });
 
       this.canvas.addEventListener('mousedown', (e) => {
-        if (this.mode !== 'playing' || this.showInvModal) return;
+        if (this.mode !== 'playing' || this.showInvModal || Net.paused()) return;
         Sound.unlock();
         if (e.button === 0) this.mouseDown = true;
         if (e.button === 2) this.tryCastSkill(1);
@@ -664,8 +670,22 @@
       Net.on('rooms_list', (msg) => {
         this.renderOpenRooms(msg.rooms || []);
       });
-      Net.on('room_update', () => {
+      Net.on('room_update', (msg) => {
         if (this.mode === 'lobby') this.renderLobby();
+        if (this.mode === 'playing' && msg.leftId) {
+          this.players = this.players.filter(p => p.id !== msg.leftId);
+          this.toast('Một đồng đội đã rời trận.', 'warn');
+        }
+      });
+      Net.on('room_resumed', ({ room }) => {
+        if (room.state === 'lobby') this.showScreen('lobby');
+        else if (this.seed !== room.seed) this.startRun(room.stage, room.seed, room.difficulty);
+        this.syncTimer = this.enemySyncTimer = 1;
+        this.toast('Đã kết nối lại với phòng!', 'good');
+      });
+      Net.on('room_lost', () => {
+        this.showScreen('title');
+        this.toast('Không thể kết nối lại. Hãy tạo phòng hoặc nhập mã mới.', 'warn');
       });
       Net.on('error', (msg) => {
         this.toast(msg.message || 'Lỗi kết nối', 'warn');
@@ -684,25 +704,24 @@
         this.difficulty = msg.room.difficulty || this.getDifficultySummary();
         this.startRun(this.stage, this.seed, this.difficulty);
       });
-      Net.on('returned_lobby', () => this.showScreen('lobby'));
+      Net.on('returned_lobby', msg => {
+        this.showScreen('lobby');
+        if (msg.leftId) this.toast('Chủ phòng đã mất kết nối. Hãy bắt đầu ván mới.', 'warn');
+      });
 
       Net.on('relay', (msg) => {
-        if (this.mode !== 'playing') return;
+        if (this.mode !== 'playing' || (msg.seed !== undefined && msg.seed !== this.seed)) return;
         const { fromId, event, data } = msg;
         const peer = this.players.find((p) => p.id === fromId);
 
         if (event === 'player_state' && peer && !peer.isLocal) {
-          peer.tx = data.x;
-          peer.ty = data.y;
-          peer.aimAngle = data.aimAngle;
-          peer.hp = data.hp;
-          peer.maxHp = data.maxHp;
-          peer.mp = data.mp;
-          peer.maxMp = data.maxMp;
-          peer.down = data.down;
-          peer.shieldTimer = data.shieldTimer || 0;
-          peer.activeElement = data.element || 'none';
-          peer.moving = data.moving;
+          this.applyPeerState(peer, data);
+          if (fromId === Net.room.hostId && Array.isArray(data.bots)) {
+            for (const state of data.bots) {
+              const bot = this.players.find(p => p.isBot && p.id === state.id);
+              if (bot) this.applyPeerState(bot, state);
+            }
+          }
           if (data.visual) peer.visual = data.visual;
           if (data.weaponRarity) peer.weaponRarity = data.weaponRarity;
         } else if (event === 'player_attack' && peer && !peer.isLocal) {
@@ -1158,6 +1177,7 @@
     startRun(stage, seed, difficulty) {
       this.stage = stage;
       this.seed = seed;
+      this.syncTimer = this.enemySyncTimer = 1;
       this.difficulty = difficulty?.tier ? difficulty : this.getDifficultySummary();
       this.dungeon = DungeonGen.generateDungeon(stage, seed);
 
@@ -1814,6 +1834,30 @@
       $('btnEndNext').classList.toggle('hidden', finished || !victory || !Net.isHost());
     },
 
+    applyPeerState(peer, data) {
+      if (!Number.isFinite(data.x) || !Number.isFinite(data.y)) return;
+      peer.tx = data.x;
+      peer.ty = data.y;
+      peer.aimAngle = data.aimAngle;
+      peer.hp = data.hp;
+      peer.maxHp = data.maxHp;
+      peer.mp = data.mp;
+      peer.maxMp = data.maxMp;
+      peer.down = data.down;
+      peer.shieldTimer = data.shieldTimer || 0;
+      peer.activeElement = data.element || 'none';
+      peer.moving = data.moving;
+      peer.lastSync = performance.now();
+    },
+
+    playerState(p) {
+      return {
+        id: p.id, x: p.x, y: p.y, aimAngle: p.aimAngle,
+        hp: p.hp, maxHp: p.maxHp, mp: p.mp, maxMp: p.maxMp,
+        down: p.down, shieldTimer: p.shieldTimer, element: p.activeElement, moving: p.moving,
+      };
+    },
+
     applyEnemySnapshot(list) {
       const incomingIds = new Set();
       for (const s of list) {
@@ -1861,7 +1905,14 @@
         if (m.x > VIEW_W) m.x = 0;
       }
 
-      if (this.mode === 'title' || this.mode === 'lobby') {
+      const notice = $('syncNotice');
+      const paused = this.mode === 'playing' && Net.paused();
+      notice.classList.toggle('hidden', !paused);
+      if (paused) {
+        notice.textContent = Net.reconnecting ? 'Mất kết nối • Đang vào lại phòng…'
+          : 'Tạm dừng • Đang chờ đồng đội kết nối lại…';
+        this.mouseDown = false;
+      } else if (this.mode === 'title' || this.mode === 'lobby') {
         this.camX = this.dungeon.spawnRoom.cx - VIEW_W / 2 + Math.sin(this.time * 0.32) * 28;
         this.camY = this.dungeon.spawnRoom.cy - VIEW_H / 2 + Math.cos(this.time * 0.24) * 16;
         this.renderWorld();
@@ -1907,6 +1958,7 @@
       this.mouseWorldX = this.camX + this.mouseScreenX;
       this.mouseWorldY = this.camY + this.mouseScreenY;
 
+      p.moving = false;
       if (!p.down && !this.showInvModal) {
         let mx = 0;
         let my = 0;
@@ -1961,9 +2013,11 @@
         if (pl.shieldTimer > 0) pl.shieldTimer -= dt;
         if (pl.speedBoostTimer > 0) pl.speedBoostTimer -= dt;
 
-        if (!pl.isLocal && !pl.isBot) {
-          pl.x += (pl.tx - pl.x) * 0.28;
-          pl.y += (pl.ty - pl.y) * 0.28;
+        if (!pl.isLocal && (!pl.isBot || !Net.isHost())) {
+          const blend = 1 - Math.exp(-dt * 23);
+          pl.x += (pl.tx - pl.x) * blend;
+          pl.y += (pl.ty - pl.y) * blend;
+          if (performance.now() - pl.lastSync > 500) pl.moving = false;
         }
 
         if (!pl.down) {
@@ -2100,12 +2154,12 @@
 
       if (Net.inRoom()) {
         this.syncTimer += dt;
-        if (this.syncTimer >= 0.06) {
+        if (this.syncTimer >= 0.06 || this.lastMoving !== p.moving) {
           this.syncTimer = 0;
+          this.lastMoving = p.moving;
           Net.relay('player_state', {
-            x: p.x, y: p.y, aimAngle: p.aimAngle,
-            hp: p.hp, maxHp: p.maxHp, mp: p.mp, maxMp: p.maxMp,
-            down: p.down, shieldTimer: p.shieldTimer, element: p.activeElement, moving: p.moving,
+            ...this.playerState(p),
+            bots: Net.isHost() ? this.players.filter(pl => pl.isBot).map(pl => this.playerState(pl)) : undefined,
             visual: Sprites.getHeroVisualFromEquipped(this.profile.classId, this.profile.equipped),
             weaponRarity: this.profile.equipped?.weapon?.rarity || 'common',
           });

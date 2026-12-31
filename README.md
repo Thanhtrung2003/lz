@@ -13,6 +13,14 @@ Cloudflare phục vụ giao diện từ `public/`. Durable Object quản lý ph�
 
 Thử trên máy bằng Node.js 22, chạy `npm ci` rồi `npm run dev`. Xem [hướng dẫn Git của Cloudflare](https://developers.cloudflare.com/workers/ci-cd/builds/).
 
+### Khi mất kết nối trong trận
+
+Giữ nguyên tab game để tự kết nối lại. Phòng giữ chỗ tối đa 25 giây kể từ khi máy chủ nhận biết mất kết nối. Khi một người mất mạng, cả đội tạm dừng và sẽ tiếp tục cùng màn sau khi kết nối lại. Nếu chủ phòng không quay lại kịp, những người còn lại trở về sảnh. Tải lại trang hoặc triển khai Worker mới có thể làm mất ván đang chơi.
+
+### Kiểm thử đồng bộ
+
+Chạy `npm test` để kiểm tra phòng, nhiệm vụ và vật phẩm. Khi máy chủ đã chạy, dùng `npm run test:coop -- http://127.0.0.1:3000` với địa chỉ máy chủ cần thử. Bài kiểm thử dùng Chrome trên máy để tạo hai phiên độc lập, điều khiển hai nhân vật, dùng kỹ năng và thử mất kết nối ở từng bên lẫn cả đội.
+
 ## Tùy chọn khác cho VPS riêng
 
 Máy chủ chạy một tiến trình Node.js cho toàn bộ phòng. Mỗi phòng tối đa 4 người. Người tạo phòng điều khiển mô phỏng quái và trùm. Hãy giữ tab chủ phòng mở khi chơi.

@@ -990,6 +990,19 @@ kbd {
 }
 
 /* ==================== TOASTS ==================== */
+#syncNotice {
+  position: absolute;
+  inset: 0;
+  z-index: 55;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  text-align: center;
+  background: #0a0a1ba8;
+  color: #fde68a;
+  font-weight: bold;
+}
+
 #toastContainer {
   position: fixed;
   top: 66px;

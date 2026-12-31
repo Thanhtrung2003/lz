@@ -12,7 +12,7 @@ const HOST = process.env.HOST || '0.0.0.0';
 const PUBLIC_URL = parsePublicUrl(process.env.PUBLIC_URL);
 const INVITE_ONLY = process.env.INVITE_ONLY === undefined
   ? Boolean(PUBLIC_URL) : process.env.INVITE_ONLY === 'true';
-const { connect, clients, rooms, getOpenRooms, handleMessage, cleanupClient } = createHub(INVITE_ONLY, crypto.randomInt);
+const { connect, clients, rooms, getOpenRooms, handleMessage, cleanupClient } = createHub(INVITE_ONLY, crypto.randomInt, crypto.randomUUID);
 const MAX_CLIENTS = 256;
 
 function parsePublicUrl(value) {
